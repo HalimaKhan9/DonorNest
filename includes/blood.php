@@ -30,17 +30,26 @@ const PLACES = [
 ];
 
 const REST_DAYS = 90;
+const MAX_UNITS = 10;
+
+// How far ahead a request can be planned
+const MAX_DAYS_AHEAD = 60;
 
 function canDonateTo(string $donorGroup, string $patientGroup): bool
 {
     return in_array($donorGroup, COMPATIBLE_DONORS[$patientGroup] ?? [], true);
 }
 
+// Days are stored as midnight UTC, so "today" has to be built the same way.
+function today(): DateTimeImmutable
+{
+    return new DateTimeImmutable(date('Y-m-d'), new DateTimeZone('UTC'));
+}
+
 // Someone whose last donation was on or before this date can donate again.
 function ninetyDaysAgo(): UTCDateTime
 {
-    $today = new DateTimeImmutable(date('Y-m-d'), new DateTimeZone('UTC'));
-    return new UTCDateTime($today->modify('-' . REST_DAYS . ' days'));
+    return new UTCDateTime(today()->modify('-' . REST_DAYS . ' days'));
 }
 
 function isResting(object $donor): bool
@@ -52,4 +61,15 @@ function isResting(object $donor): bool
 function restEndsOn(object $donor): string
 {
     return $donor->lastDonation->toDateTime()->modify('+' . REST_DAYS . ' days')->format('j M Y');
+}
+
+// Expired is worked out from the date and never saved. A request can be answered
+// until the end of the day it is needed. Requests without a date do not expire.
+function requestStatus(object $request): string
+{
+    $neededBy = $request->neededBy ?? null;
+    if ($request->status === 'Pending' && $neededBy !== null && $neededBy->toDateTime() < today()) {
+        return 'Expired';
+    }
+    return $request->status;
 }

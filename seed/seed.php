@@ -1,9 +1,10 @@
 <?php
 /*
- * Fills the donornest database with fake sample data.
- * Run it in a terminal:  C:\xampp\php\php.exe seed\seed.php
+ * Creates the indexes and fills an empty database with made-up people.
  *
- * WARNING: it deletes everything in the donornest database first.
+ *   php seed/seed.php            stops if there is already data
+ *   php seed/seed.php --reset    deletes everything first
+ *   php seed/seed.php --indexes  only creates the indexes, data is not touched
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -13,69 +14,69 @@ if (PHP_SAPI !== 'cli') {
 
 require __DIR__ . '/../includes/init.php';
 
-// Safety check: this script may only reset the donornest database
-if (appConfig()['db_name'] !== 'donornest') {
-    exit("Stopped: this script only works with the database named donornest.\n");
+$option = $argv[1] ?? '';
+
+if ($option === '--indexes') {
+    createIndexes();
+    exit("Indexes are ready.\n");
 }
 
-/* ---------- Setup: empty the 3 collections and create the unique email index ---------- */
-foreach (['users', 'donors', 'requests'] as $name) {
-    collection($name)->drop();
+if ($option === '--reset') {
+    foreach (['users', 'donors', 'requests', 'loginAttempts'] as $name) {
+        collection($name)->drop();
+    }
+} elseif (collection('users')->countDocuments() > 0) {
+    fwrite(STDERR, "The database already has data. Use --reset to delete it and start again.\n");
+    exit(1);
 }
-collection('users')->createIndex(['email' => 1], ['unique' => true]);
 
-/* ---------- Users and donors (all names and numbers are fake) ---------- */
+createIndexes();
+
 $passwordHash = password_hash('Demo@1234', PASSWORD_DEFAULT);
-$daysAgo = fn(int $days) => dateFromInput(date('Y-m-d', strtotime("-$days days")));
+$day = fn(int $offset) => dateFromInput(today()->modify("$offset days")->format('Y-m-d'));
 
 // name, email, blood group, area, days since last donation (null = never), available
 $people = [
-    ['Demo Donor',     'donor@example.com',    'O-',  'University Campus',    200,  true],
-    ['Sample Ahmed',   'donor02@example.com',  'O-',  'Madina Town',          null, true],
-    ['Test Ayesha',    'donor03@example.com',  'O+',  'Peoples Colony',       120,  true],
-    ['Sample Bilal',   'donor04@example.com',  'O+',  'D Ground',             null, true],
-    ['Test Fatima',    'donor05@example.com',  'A-',  'Jinnah Colony',        150,  true],
-    ['Sample Hamza',   'donor06@example.com',  'A+',  'Susan Road',           95,   true],
-    ['Test Hira',      'donor07@example.com',  'A+',  'Kohinoor City',        null, true],
-    ['Sample Imran',   'donor08@example.com',  'B-',  'Ghulam Muhammad Abad', 300,  true],
-    ['Test Kiran',     'donor09@example.com',  'B+',  'Samanabad',            null, true],
-    ['Sample Nadia',   'donor10@example.com',  'B+',  'University Campus',    180,  true],
-    ['Test Omar',      'donor11@example.com',  'AB-', 'Batala Colony',        null, true],
-    ['Sample Rabia',   'donor12@example.com',  'AB+', 'Gulberg',              110,  true],
-    ['Test Saad',      'donor13@example.com',  'AB+', 'Millat Town',          null, true],
-    ['Sample Resting', 'donor14@example.com',  'O+',  'Satiana Road',         30,   true],   // donated recently
-    ['Test Offline',   'donor15@example.com',  'A+',  'Abdullahpur',          null, false],  // switched off
+    ['Bilal Akram',   'donor@example.com',   'O-',  'University Campus',    200,  true],
+    ['Ahmed Raza',    'ahmed@example.com',   'O-',  'Madina Town',          null, true],
+    ['Ayesha Siddiq', 'ayesha@example.com',  'O+',  'Peoples Colony',       120,  true],
+    ['Usman Tariq',   'usman@example.com',   'O+',  'D Ground',             null, true],
+    ['Fatima Noor',   'fatima@example.com',  'A-',  'Jinnah Colony',        150,  true],
+    ['Hamza Iqbal',   'hamza@example.com',   'A+',  'Susan Road',           95,   true],
+    ['Hira Aslam',    'hira@example.com',    'A+',  'Kohinoor City',        null, true],
+    ['Imran Saeed',   'imran@example.com',   'B-',  'Ghulam Muhammad Abad', 300,  true],
+    ['Kiran Shahid',  'kiran@example.com',   'B+',  'Samanabad',            null, true],
+    ['Nadia Yousaf',  'nadia@example.com',   'B+',  'University Campus',    180,  true],
+    ['Omar Farooq',   'omar@example.com',    'AB-', 'Batala Colony',        null, true],
+    ['Rabia Khalid',  'rabia@example.com',   'AB+', 'Gulberg',              110,  true],
+    ['Saad Mehmood',  'saad@example.com',    'AB+', 'Millat Town',          null, true],
+    ['Zain Abbas',    'zain@example.com',    'O+',  'Satiana Road',         30,   true],
+    ['Maryam Javed',  'maryam@example.com',  'A+',  'Abdullahpur',          null, false],
 ];
 
-$donorIds = [];
+$donors = [];
 foreach ($people as $index => [$name, $email, $group, $area, $days, $available]) {
-    $phone = sprintf('0300-%07d', $index + 1);
-    $userId = createUser($name, $email, $passwordHash, $phone);
-    $donorIds[$name] = createDonor($userId, $group, 'Faisalabad', $area, $days === null ? null : $daysAgo($days), $available);
+    $userId = createUser($name, $email, $passwordHash, sprintf('0300-%07d', $index + 1));
+    $donors[$name] = createDonor($userId, $group, 'Faisalabad', $area, $days === null ? null : $day(-$days), $available);
 }
 
-// The second demo account only asks for blood
-$requester = createUser('Demo Requester', 'requester@example.com', $passwordHash, '0300-0000099');
-$other = createUser('Sample Visitor', 'visitor@example.com', $passwordHash, '0300-0000098');
+$sana = createUser('Sana Riaz', 'requester@example.com', $passwordHash, '0300-0000099');
+$ali = createUser('Ali Hassan', 'ali@example.com', $passwordHash, '0300-0000098');
 
-/* ---------- Requests in every status ---------- */
-$hospitals = ['Sample City Hospital', 'Demo Care Hospital', 'Example Teaching Hospital'];
+createRequest($sana, $donors['Bilal Akram'], 'A+', 2, 'City Care Hospital', $day(1), 'Urgent', 'Surgery is at 10 am. Ward 4, second floor.');
+createRequest($ali, $donors['Bilal Akram'], 'O-', 1, 'Green Valley Hospital', $day(6), 'Normal');
+createRequest($sana, $donors['Kiran Shahid'], 'B+', 1, 'Hope Teaching Hospital', $day(4), 'Normal');
+createRequest($sana, $donors['Nadia Yousaf'], 'B+', 1, 'Hope Teaching Hospital', $day(-3), 'Normal');
 
-createRequest($requester, $donorIds['Demo Donor'], 'A+', $hospitals[0], 'Urgent');
-createRequest($other, $donorIds['Demo Donor'], 'O-', $hospitals[1], 'Normal');
-createRequest($requester, $donorIds['Test Kiran'], 'B+', $hospitals[2], 'Normal');
+$accepted = createRequest($sana, $donors['Ayesha Siddiq'], 'A+', 2, 'City Care Hospital', $day(1), 'Urgent');
+answerRequest($accepted, $donors['Ayesha Siddiq'], 'Accepted');
 
-$accepted = createRequest($requester, $donorIds['Test Ayesha'], 'A+', $hospitals[0], 'Urgent');
-answerRequest($accepted, $donorIds['Test Ayesha'], 'Accepted');
+$accepted = createRequest($ali, $donors['Bilal Akram'], 'AB+', 1, 'Hope Teaching Hospital', $day(3), 'Normal');
+answerRequest($accepted, $donors['Bilal Akram'], 'Accepted');
 
-$accepted = createRequest($other, $donorIds['Demo Donor'], 'AB+', $hospitals[2], 'Normal');
-answerRequest($accepted, $donorIds['Demo Donor'], 'Accepted');
+$rejected = createRequest($sana, $donors['Hamza Iqbal'], 'A+', 1, 'Green Valley Hospital', $day(2), 'Normal');
+answerRequest($rejected, $donors['Hamza Iqbal'], 'Rejected');
 
-$rejected = createRequest($requester, $donorIds['Sample Hamza'], 'A+', $hospitals[1], 'Normal');
-answerRequest($rejected, $donorIds['Sample Hamza'], 'Rejected');
-
-echo "Done. Sample data is ready in the donornest database.\n";
-echo "  users: 17, donors: 15, requests: 6\n\n";
-echo "Demo accounts (password for both: Demo@1234)\n";
+echo "Sample data is ready. Log in with one of these accounts (password: Demo@1234)\n";
 echo "  donor@example.com      has a donor profile and received requests\n";
 echo "  requester@example.com  has sent requests\n";

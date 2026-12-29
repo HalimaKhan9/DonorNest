@@ -9,6 +9,9 @@ use MongoDB\Client;
 use MongoDB\Collection;
 use MongoDB\Driver\Exception\BulkWriteException;
 
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_WAIT_MINUTES = 15;
+
 function collection(string $name): Collection
 {
     static $database = null;
@@ -30,6 +33,9 @@ function createIndexes(): void
     collection('donors')->createIndex(['bloodGroup' => 1, 'city' => 1, 'area' => 1]);
     collection('requests')->createIndex(['requesterId' => 1, 'createdAt' => -1]);
     collection('requests')->createIndex(['donorId' => 1, 'createdAt' => -1]);
+    collection('loginAttempts')->createIndex(['key' => 1]);
+    // MongoDB deletes old attempts by itself
+    collection('loginAttempts')->createIndex(['createdAt' => 1], ['expireAfterSeconds' => LOGIN_WAIT_MINUTES * 60]);
 }
 
 // True when an insert was refused by a unique index.
@@ -60,6 +66,21 @@ function findUserByEmail(string $email): ?object
 function findUserById(ObjectId $userId): ?object
 {
     return collection('users')->findOne(['_id' => $userId], ['projection' => ['name' => 1]]);
+}
+
+function findAccount(ObjectId $userId): ?object
+{
+    return collection('users')->findOne(['_id' => $userId]);
+}
+
+function updateUser(ObjectId $userId, string $name, string $phone): void
+{
+    collection('users')->updateOne(['_id' => $userId], ['$set' => ['name' => $name, 'phone' => $phone]]);
+}
+
+function updatePassword(ObjectId $userId, string $passwordHash): void
+{
+    collection('users')->updateOne(['_id' => $userId], ['$set' => ['passwordHash' => $passwordHash]]);
 }
 
 // Returns names keyed by user id.
@@ -207,14 +228,37 @@ function deleteDonor(ObjectId $userId): bool
 
 // Requests
 
-function createRequest(ObjectId $requesterId, ObjectId $donorId, string $bloodGroup, string $hospital, string $urgency): ObjectId
+// Pending requests that have not expired. {neededBy: null} also matches requests without the field.
+function openRequestFilter(): array
 {
+    return [
+        'status' => 'Pending',
+        '$or'    => [
+            ['neededBy' => null],
+            ['neededBy' => ['$gte' => new UTCDateTime(today())]],
+        ],
+    ];
+}
+
+function createRequest(
+    ObjectId $requesterId,
+    ObjectId $donorId,
+    string $bloodGroup,
+    int $units,
+    string $hospital,
+    UTCDateTime $neededBy,
+    string $urgency,
+    string $note = ''
+): ObjectId {
     return collection('requests')->insertOne([
         'requesterId' => $requesterId,
         'donorId'     => $donorId,
         'bloodGroup'  => $bloodGroup,
+        'units'       => $units,
         'hospital'    => $hospital,
+        'neededBy'    => $neededBy,
         'urgency'     => $urgency,
+        'note'        => $note,
         'status'      => 'Pending',
         'createdAt'   => new UTCDateTime(),
     ])->getInsertedId();
@@ -241,22 +285,38 @@ function hasPendingRequest(ObjectId $requesterId, ObjectId $donorId): bool
     return collection('requests')->findOne([
         'requesterId' => $requesterId,
         'donorId'     => $donorId,
-        'status'      => 'Pending',
-    ]) !== null;
+    ] + openRequestFilter()) !== null;
 }
 
 function countAcceptedRequests(): int
 {
-    return collection('requests')->countDocuments(['status' => 'Accepted']);
+    return collection('requests')->countDocuments(['status' => ['$in' => ['Accepted', 'Completed']]]);
 }
 
 // The filter makes sure donors can only answer their own requests, and only once.
 function answerRequest(ObjectId $requestId, ObjectId $donorId, string $status): bool
 {
     return collection('requests')->updateOne(
-        ['_id' => $requestId, 'donorId' => $donorId, 'status' => 'Pending'],
+        ['_id' => $requestId, 'donorId' => $donorId] + openRequestFilter(),
         ['$set' => ['status' => $status]]
     )->getModifiedCount() === 1;
+}
+
+// Marks the request as completed and starts the donor's rest period.
+function completeRequest(ObjectId $requestId, ObjectId $donorId): bool
+{
+    $completed = collection('requests')->updateOne(
+        ['_id' => $requestId, 'donorId' => $donorId, 'status' => 'Accepted'],
+        ['$set' => ['status' => 'Completed', 'completedAt' => new UTCDateTime()]]
+    )->getModifiedCount() === 1;
+
+    if ($completed) {
+        collection('donors')->updateOne(
+            ['_id' => $donorId],
+            ['$set' => ['lastDonation' => new UTCDateTime(today())]]
+        );
+    }
+    return $completed;
 }
 
 function cancelRequest(ObjectId $requestId, ObjectId $requesterId): bool
@@ -266,4 +326,33 @@ function cancelRequest(ObjectId $requestId, ObjectId $requesterId): bool
         'requesterId' => $requesterId,
         'status'      => 'Pending',
     ])->getDeletedCount() === 1;
+}
+
+
+// Failed logins. The key is email and IP address together, so a stranger
+// guessing passwords cannot lock the real owner out.
+
+function loginKey(string $email): string
+{
+    return hash('sha256', $email . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+}
+
+function tooManyLogins(string $email): bool
+{
+    // The cleanup in MongoDB runs about once a minute, so the time is checked here too
+    $since = new UTCDateTime((time() - LOGIN_WAIT_MINUTES * 60) * 1000);
+    return collection('loginAttempts')->countDocuments([
+        'key'       => loginKey($email),
+        'createdAt' => ['$gte' => $since],
+    ]) >= MAX_LOGIN_ATTEMPTS;
+}
+
+function addFailedLogin(string $email): void
+{
+    collection('loginAttempts')->insertOne(['key' => loginKey($email), 'createdAt' => new UTCDateTime()]);
+}
+
+function clearFailedLogins(string $email): void
+{
+    collection('loginAttempts')->deleteMany(['key' => loginKey($email)]);
 }

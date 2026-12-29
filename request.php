@@ -30,12 +30,18 @@ if ($problem !== null) {
 }
 
 $errors = [];
-$hospital = '';
+$hospital = $neededBy = $note = '';
+$units = '1';
 $urgency = 'Normal';
+$lastDay = today()->modify('+' . MAX_DAYS_AHEAD . ' days')->format('Y-m-d');
 
 if (isPost()) {
     $hospital = preg_replace('/\s+/u', ' ', inputText($_POST, 'hospital'));
+    $units = inputText($_POST, 'units');
+    $neededBy = inputText($_POST, 'neededBy');
+    $neededDate = dateFromInput($neededBy);
     $urgency = inputText($_POST, 'urgency');
+    $note = inputText($_POST, 'note');
 
     if ($group === '') {
         $errors['group'] = "Choose the patient's blood group.";
@@ -45,13 +51,22 @@ if (isPost()) {
     if (mb_strlen($hospital) < 3 || mb_strlen($hospital) > 100) {
         $errors['hospital'] = 'Enter the hospital name using 3 to 100 characters.';
     }
+    if (!ctype_digit($units) || (int) $units < 1 || (int) $units > MAX_UNITS) {
+        $errors['units'] = 'Enter a number from 1 to ' . MAX_UNITS . '.';
+    }
+    if ($neededDate === null || $neededBy < date('Y-m-d') || $neededBy > $lastDay) {
+        $errors['neededBy'] = 'Choose a date from today up to ' . MAX_DAYS_AHEAD . ' days ahead.';
+    }
+    if (mb_strlen($note) > 200) {
+        $errors['note'] = 'Keep the note under 200 characters.';
+    }
     if (!in_array($urgency, ['Normal', 'Urgent'], true)) {
         $errors['urgency'] = 'Choose Normal or Urgent.';
         $urgency = 'Normal';
     }
 
     if ($errors === []) {
-        createRequest($myUserId, $donorId, $group, $hospital, $urgency);
+        createRequest($myUserId, $donorId, $group, (int) $units, $hospital, $neededDate, $urgency, $note);
         flash('success', 'Request sent. You will see the answer on this page.');
         redirect('dashboard.php#sent');
     }
@@ -75,7 +90,7 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 
-    <form class="form-panel" method="post" action="<?= url('request.php') ?>" data-form>
+    <form class="form-panel" method="post" action="<?= url('request.php') ?>">
         <?= csrfField() ?>
         <input type="hidden" name="donor" value="<?= e((string) $donorId) ?>">
         <fieldset class="field"<?= errorAttributes($errors, 'group') ?>>
@@ -88,6 +103,20 @@ require __DIR__ . '/includes/header.php';
             <input id="hospital" name="hospital" value="<?= e($hospital) ?>" maxlength="100" required<?= errorAttributes($errors, 'hospital') ?>>
             <?php fieldError($errors, 'hospital'); ?>
         </div>
+        <div class="field-pair">
+            <div class="field">
+                <label for="units">Units needed</label>
+                <input id="units" name="units" type="number" value="<?= e($units) ?>" min="1" max="<?= MAX_UNITS ?>" required<?= errorAttributes($errors, 'units') ?>>
+                <p class="hint">One donor gives one unit.</p>
+                <?php fieldError($errors, 'units'); ?>
+            </div>
+            <div class="field">
+                <label for="neededBy">Needed by</label>
+                <input id="neededBy" name="neededBy" type="date" value="<?= e($neededBy) ?>" min="<?= date('Y-m-d') ?>" max="<?= $lastDay ?>" required<?= errorAttributes($errors, 'neededBy') ?>>
+                <p class="hint">The request closes after this day.</p>
+                <?php fieldError($errors, 'neededBy'); ?>
+            </div>
+        </div>
         <fieldset class="field">
             <legend>How urgent is it?</legend>
             <div class="choices">
@@ -96,6 +125,11 @@ require __DIR__ . '/includes/header.php';
             </div>
             <?php fieldError($errors, 'urgency'); ?>
         </fieldset>
+        <div class="field">
+            <label for="note">Note for the donor (optional)</label>
+            <textarea id="note" name="note" rows="3" maxlength="200"<?= errorAttributes($errors, 'note') ?>><?= e($note) ?></textarea>
+            <?php fieldError($errors, 'note'); ?>
+        </div>
         <button class="button button-large button-wide">Send request</button>
         <p class="hint">You will see the donor's phone number if they accept.</p>
     </form>

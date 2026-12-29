@@ -14,16 +14,22 @@ if (isPost()) {
     $email = strtolower(inputText($_POST, 'email'));
     $password = inputPassword('password');
 
-    $user = $email !== '' ? findUserByEmail($email) : null;
+    if (tooManyLogins($email)) {
+        $errors['login'] = 'Too many failed attempts. Please wait ' . LOGIN_WAIT_MINUTES . ' minutes and try again.';
+    } else {
+        $user = $email !== '' ? findUserByEmail($email) : null;
 
-    if ($user !== null && password_verify($password, $user->passwordHash)) {
-        logInUser($user->_id, $user->name);
-        flash('success', 'Welcome back, ' . $user->name . '.');
-        goToReturnPage();
+        if ($user !== null && password_verify($password, $user->passwordHash)) {
+            clearFailedLogins($email);
+            logInUser($user->_id, $user->name);
+            flash('success', 'Welcome back, ' . $user->name . '.');
+            goToReturnPage();
+        }
+
+        addFailedLogin($email);
+        // Does not say which of the two was wrong
+        $errors['login'] = 'The email and password do not match. Check both and try again.';
     }
-
-    // Does not say which of the two was wrong
-    $errors['login'] = 'The email and password do not match. Check both and try again.';
 }
 
 $pageTitle = 'Log in';
@@ -38,7 +44,7 @@ require __DIR__ . '/includes/header.php';
         <?php if (isset($errors['login'])): ?>
             <p class="form-error" role="alert"><?= e($errors['login']) ?></p>
         <?php endif; ?>
-        <form method="post" data-form>
+        <form method="post">
             <?= csrfField() ?>
             <div class="field">
                 <label for="email">Email</label>

@@ -46,7 +46,14 @@ if (isPost()) {
 
     if ($errors === []) {
         if ($donor === null) {
-            createDonor($myUserId, $bloodGroup, $city, $area, $donationDate);
+            try {
+                createDonor($myUserId, $bloodGroup, $city, $area, $donationDate);
+            } catch (MongoDB\Driver\Exception\BulkWriteException $error) {
+                // The form was sent twice, so the profile is already there
+                if (!isDuplicateKey($error)) {
+                    throw $error;
+                }
+            }
             flash('success', 'You are now a donor. Thank you.');
         } else {
             updateDonor($myUserId, $bloodGroup, $city, $area, $donationDate);
@@ -66,7 +73,7 @@ require __DIR__ . '/includes/header.php';
         ? 'People who need blood can find you by group and area. Your phone number stays hidden until you accept a request.'
         : 'Keep this up to date so the right people find you.' ?></p>
 
-    <form class="form-panel" method="post" data-form>
+    <form class="form-panel" method="post">
         <?= csrfField() ?>
         <fieldset class="field"<?= errorAttributes($errors, 'bloodGroup') ?>>
             <legend>Your blood group</legend>

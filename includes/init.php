@@ -41,6 +41,7 @@ require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/blood.php';
 require __DIR__ . '/db-queries.php';
 require __DIR__ . '/ui.php';
+require __DIR__ . '/validation.php';
 
 if (PHP_SAPI !== 'cli') {
     set_exception_handler(function (Throwable $error): void {

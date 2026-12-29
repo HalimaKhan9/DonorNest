@@ -102,3 +102,42 @@ function heartbeatLine(): string
          . '<path class="heartbeat-base" d="' . $line . '"/>'
          . '<path class="heartbeat-live" pathLength="100" d="' . $line . '"/></svg>';
 }
+
+// The part of a request card that looks the same for the donor and the requester.
+function requestSummary(object $request, string $title, bool $isGone = false): void
+{
+    $status = requestStatus($request);
+    $units = $request->units ?? null;
+    ?>
+    <?php if ($request->urgency === 'Urgent' && $status === 'Pending') { echo heartbeatLine(); } ?>
+    <div class="request-top">
+        <h3<?= $isGone ? ' class="is-gone"' : '' ?>><?= e($title) ?></h3>
+        <p class="request-tags">
+            <?php if ($request->urgency === 'Urgent'): ?><span class="tag tag-urgent">Urgent</span><?php endif; ?>
+            <span class="tag tag-<?= strtolower($status) ?>"><?= e($status) ?></span>
+        </p>
+    </div>
+    <p class="request-facts">
+        <span><?= e($request->bloodGroup) ?> patient</span>
+        <?php if ($units !== null): ?><span><?= $units ?> <?= $units === 1 ? 'unit' : 'units' ?></span><?php endif; ?>
+        <span><?= e($request->hospital) ?></span>
+        <?php if (isset($request->neededBy)): ?><span>Needed by <?= showDate($request->neededBy) ?></span><?php endif; ?>
+        <span>Sent <?= showDate($request->createdAt) ?></span>
+    </p>
+    <?php if (($request->note ?? '') !== ''): ?>
+        <p class="request-message"><?= nl2br(e($request->note)) ?></p>
+    <?php endif;
+}
+
+// A one-button form. With $confirm set, main.js asks that question first.
+function requestButton(object $request, string $action, string $label, bool $quiet = false, string $confirm = ''): void
+{
+    ?>
+    <form method="post"<?php if ($confirm !== ''): ?> data-confirm="<?= e($confirm) ?>" data-confirm-label="<?= e($label) ?>"<?php endif; ?>>
+        <?= csrfField() ?>
+        <input type="hidden" name="action" value="<?= $action ?>">
+        <input type="hidden" name="request" value="<?= e((string) $request->_id) ?>">
+        <button class="button button-small<?= $quiet ? ' button-quiet' : '' ?>"><?= e($label) ?></button>
+    </form>
+    <?php
+}

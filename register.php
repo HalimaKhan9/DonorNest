@@ -14,29 +14,24 @@ if (isPost()) {
     $name = preg_replace('/\s+/u', ' ', inputText($_POST, 'name'));
     $email = strtolower(inputText($_POST, 'email'));
     $phone = inputText($_POST, 'phone');
-    $phoneDigits = preg_replace('/[\s-]/', '', $phone);
+    $formattedPhone = formatPhone($phone);
     $password = inputPassword('password');
 
-    if (!preg_match("/^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,59}$/u", $name)) {
-        $errors['name'] = 'Enter your name using 2 to 60 letters.';
-    }
+    $errors['name'] = nameError($name);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120) {
         $errors['email'] = 'Enter an email address like name@example.com.';
     }
-    if (!preg_match('/^03\d{9}$/', $phoneDigits)) {
-        $errors['phone'] = 'Enter an 11-digit mobile number that starts with 03.';
-    }
-    if (strlen($password) < 8 || strlen($password) > 72) {
-        $errors['password'] = 'Use a password with 8 to 72 characters.';
-    }
+    $errors['phone'] = $formattedPhone === null ? PHONE_ERROR : null;
+    $errors['password'] = passwordError($password);
+    $errors = array_filter($errors);
+
     if ($errors === [] && findUserByEmail($email) !== null) {
         $errors['email'] = 'This email already has an account. Log in instead.';
     }
 
     if ($errors === []) {
-        $phone = substr($phoneDigits, 0, 4) . '-' . substr($phoneDigits, 4);
         try {
-            $userId = createUser($name, $email, password_hash($password, PASSWORD_DEFAULT), $phone);
+            $userId = createUser($name, $email, password_hash($password, PASSWORD_DEFAULT), $formattedPhone);
         } catch (MongoDB\Driver\Exception\BulkWriteException $error) {
             // Two people can submit the same email at the same moment
             if (!isDuplicateKey($error)) {
@@ -62,7 +57,7 @@ require __DIR__ . '/includes/header.php';
     <div class="form-panel">
         <h1>Create your account</h1>
         <p class="form-intro">Use one account to ask for blood and to donate it.</p>
-        <form method="post" data-form>
+        <form method="post">
             <?= csrfField() ?>
             <div class="field">
                 <label for="name">Full name</label>

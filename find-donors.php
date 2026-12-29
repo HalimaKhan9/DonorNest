@@ -27,7 +27,7 @@ $myUserId = currentUserId();
 $pendingDonorIds = [];
 if ($myUserId !== null) {
     foreach (findSentRequests($myUserId) as $request) {
-        if ($request->status === 'Pending') {
+        if (requestStatus($request) === 'Pending') {
             $pendingDonorIds[] = (string) $request->donorId;
         }
     }

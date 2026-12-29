@@ -16,15 +16,16 @@ if (isPost()) {
 
     } elseif ($action === 'cancel' && $requestId !== null) {
         if (cancelRequest($requestId, $myUserId)) {
-            flash('success', 'Your request is cancelled.');
+            flash('success', 'Your request is removed.');
         } else {
             flash('error', 'This request can no longer be cancelled.');
         }
 
+    } elseif (in_array($action, ['accept', 'complete'], true) && $myDonor !== null && isResting($myDonor)) {
+        flash('error', 'You donated in the last ' . REST_DAYS . ' days. You can donate again on ' . restEndsOn($myDonor) . '.');
+
     } elseif ($action === 'accept' && $requestId !== null && $myDonor !== null) {
-        if (isResting($myDonor)) {
-            flash('error', 'You donated in the last ' . REST_DAYS . ' days. You can accept again on ' . restEndsOn($myDonor) . '.');
-        } elseif (answerRequest($requestId, $myDonor->_id, 'Accepted')) {
+        if (answerRequest($requestId, $myDonor->_id, 'Accepted')) {
             flash('celebrate', 'Thank you. They can now see your phone number.');
         } else {
             flash('error', 'This request can no longer be answered.');
@@ -37,6 +38,13 @@ if (isPost()) {
             flash('error', 'This request can no longer be answered.');
         }
 
+    } elseif ($action === 'complete' && $requestId !== null && $myDonor !== null) {
+        if (completeRequest($requestId, $myDonor->_id)) {
+            flash('success', 'Thank you for donating. You are resting for the next ' . REST_DAYS . ' days.');
+        } else {
+            flash('error', 'Only an accepted request can be completed.');
+        }
+
     } else {
         flash('error', 'That did not work. Please try again.');
     }
@@ -47,10 +55,14 @@ if (isPost()) {
 $sent = findSentRequests($myUserId);
 $received = $myDonor !== null ? findReceivedRequests($myDonor->_id) : [];
 
-// Waiting requests come first, and urgent ones before all others. The rest stay newest first.
-$waitingFirst = fn(object $request): int => $request->status !== 'Pending' ? 2 : ($request->urgency === 'Urgent' ? 0 : 1);
-usort($sent, fn($a, $b) => $waitingFirst($a) <=> $waitingFirst($b));
-usort($received, fn($a, $b) => $waitingFirst($a) <=> $waitingFirst($b));
+// Urgent requests first, then other open ones, then accepted ones. The rest stay newest first.
+$priority = fn(object $request): int => match (requestStatus($request)) {
+    'Pending'  => $request->urgency === 'Urgent' ? 0 : 1,
+    'Accepted' => 2,
+    default    => 3,
+};
+usort($sent, fn($a, $b) => $priority($a) <=> $priority($b));
+usort($received, fn($a, $b) => $priority($a) <=> $priority($b));
 
 $sentDonors = findDonorsByIds(array_map(fn($request) => $request->donorId, $sent));
 $names = findUserNames(array_merge(
@@ -58,25 +70,10 @@ $names = findUserNames(array_merge(
     array_map(fn($request) => $request->requesterId, $received)
 ));
 $phones = findSharedPhones($myUserId);
-$waiting = count(array_filter($received, fn($request) => $request->status === 'Pending'));
-
-$requestFacts = function (object $request): void { ?>
-    <p class="request-facts">
-        <span><?= e($request->bloodGroup) ?> patient</span>
-        <span><?= e($request->hospital) ?></span>
-        <span><?= showDate($request->createdAt) ?></span>
-    </p>
-<?php };
-
-$requestTags = function (object $request): void { ?>
-    <p class="request-tags">
-        <?php if ($request->urgency === 'Urgent'): ?><span class="tag tag-urgent">Urgent</span><?php endif; ?>
-        <span class="tag tag-<?= strtolower($request->status) ?>"><?= e($request->status) ?></span>
-    </p>
-<?php };
+$waiting = count(array_filter($received, fn($request) => requestStatus($request) === 'Pending'));
 
 $cardClass = fn(object $request): string =>
-    'request-card' . ($request->urgency === 'Urgent' && $request->status === 'Pending' ? ' is-urgent' : '');
+    'request-card' . ($priority($request) === 0 ? ' is-urgent' : '');
 
 $pageTitle = 'Dashboard';
 require __DIR__ . '/includes/header.php';
@@ -86,6 +83,7 @@ require __DIR__ . '/includes/header.php';
     <h1>Hello, <?= e($_SESSION['name']) ?></h1>
     <p><?= $waiting === 0 ? 'No requests are waiting for your answer.'
         : $waiting . ($waiting === 1 ? ' request is' : ' requests are') . ' waiting for your answer.' ?></p>
+    <a class="back-link" href="<?= url('account.php') ?>">Account settings</a>
 </div>
 
 <div class="wrap dashboard">
@@ -127,29 +125,19 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
             <?php foreach ($received as $request): ?>
                 <article class="<?= $cardClass($request) ?>">
-                    <?php if ($request->urgency === 'Urgent' && $request->status === 'Pending') { echo heartbeatLine(); } ?>
-                    <div class="request-top">
-                        <h3><?= e($names[(string) $request->requesterId] ?? 'Someone') ?></h3>
-                        <?php $requestTags($request); ?>
-                    </div>
-                    <?php $requestFacts($request); ?>
-                    <?php if ($request->status === 'Pending'): ?>
+                    <?php requestSummary($request, $names[(string) $request->requesterId] ?? 'Someone'); ?>
+                    <?php if (requestStatus($request) === 'Pending'): ?>
                         <div class="button-row">
-                            <form method="post">
-                                <?= csrfField() ?>
-                                <input type="hidden" name="action" value="accept">
-                                <input type="hidden" name="request" value="<?= e((string) $request->_id) ?>">
-                                <button class="button button-small">Accept</button>
-                            </form>
-                            <form method="post" data-confirm="Reject this request? You cannot change your answer later." data-confirm-label="Reject request">
-                                <?= csrfField() ?>
-                                <input type="hidden" name="action" value="reject">
-                                <input type="hidden" name="request" value="<?= e((string) $request->_id) ?>">
-                                <button class="button button-small button-quiet">Reject</button>
-                            </form>
+                            <?php requestButton($request, 'accept', 'Accept'); ?>
+                            <?php requestButton($request, 'reject', 'Reject', true, 'Reject this request? You cannot change your answer later.'); ?>
                         </div>
                     <?php elseif ($request->status === 'Accepted'): ?>
                         <p class="request-note">They can see your phone number and will call you.</p>
+                        <?php if (!isResting($myDonor)): ?>
+                            <?php requestButton($request, 'complete', 'I donated', false, 'Did you give blood for this request? You will be hidden from the search for ' . REST_DAYS . ' days.'); ?>
+                        <?php endif; ?>
+                    <?php elseif ($request->status === 'Completed'): ?>
+                        <p class="request-note">You donated on <?= showDate($request->completedAt) ?>. Thank you.</p>
                     <?php endif; ?>
                 </article>
             <?php endforeach; ?>
@@ -163,29 +151,23 @@ require __DIR__ . '/includes/header.php';
             <?php foreach ($sent as $request): ?>
                 <?php
                 $donor = $sentDonors[(string) $request->donorId] ?? null;
-                $phone = $request->status === 'Accepted' && $donor !== null ? ($phones[(string) $donor->userId] ?? null) : null;
+                $title = $donor === null
+                    ? 'Donor no longer available'
+                    : shortName($names[(string) $donor->userId] ?? 'Donor') . ', ' . $donor->bloodGroup;
+                $status = requestStatus($request);
+                $phone = $status === 'Accepted' && $donor !== null ? ($phones[(string) $donor->userId] ?? null) : null;
                 ?>
                 <article class="<?= $cardClass($request) ?>">
-                    <?php if ($request->urgency === 'Urgent' && $request->status === 'Pending') { echo heartbeatLine(); } ?>
-                    <div class="request-top">
-                        <?php if ($donor === null): ?>
-                            <h3 class="is-gone">Donor no longer available</h3>
-                        <?php else: ?>
-                            <h3><?= e(shortName($names[(string) $donor->userId] ?? 'Donor')) ?>, <?= e($donor->bloodGroup) ?></h3>
-                        <?php endif; ?>
-                        <?php $requestTags($request); ?>
-                    </div>
-                    <?php $requestFacts($request); ?>
+                    <?php requestSummary($request, $title, $donor === null); ?>
                     <?php if ($phone !== null): ?>
                         <a class="phone" href="tel:<?= e(str_replace('-', '', $phone)) ?>">Call <?= e($phone) ?></a>
-                    <?php elseif ($request->status === 'Pending'): ?>
-                        <form method="post" data-confirm="Cancel this request? It will be deleted." data-confirm-label="Cancel request">
-                            <?= csrfField() ?>
-                            <input type="hidden" name="action" value="cancel">
-                            <input type="hidden" name="request" value="<?= e((string) $request->_id) ?>">
-                            <button class="button button-small button-quiet">Cancel request</button>
-                        </form>
-                    <?php elseif ($request->status === 'Rejected'): ?>
+                    <?php elseif ($status === 'Pending'): ?>
+                        <?php requestButton($request, 'cancel', 'Cancel request', true, 'Cancel this request? It will be deleted.'); ?>
+                    <?php elseif ($status === 'Expired'): ?>
+                        <?php requestButton($request, 'cancel', 'Remove', true, 'Remove this expired request?'); ?>
+                    <?php elseif ($status === 'Completed'): ?>
+                        <p class="request-note">This donor gave blood on <?= showDate($request->completedAt) ?>.</p>
+                    <?php elseif ($status === 'Rejected'): ?>
                         <p class="request-note"><a href="<?= url('find-donors.php?group=' . urlencode($request->bloodGroup)) ?>">Find another donor</a></p>
                     <?php endif; ?>
                 </article>
