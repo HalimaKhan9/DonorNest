@@ -1,8 +1,8 @@
 <?php
-// Expects $donors, $names, $group, $myUserId and $pendingDonorIds from find-donors.php.
+// Expects $donors, $total, $names, $group, $myUserId and $pendingDonorIds from find-donors.php.
 ?>
 <h2 class="results-count">
-    <?= count($donors) ?> available <?= count($donors) === 1 ? 'donor' : 'donors' ?><?php
+    <?= $total ?> available <?= $total === 1 ? 'donor' : 'donors' ?><?php
     if ($group !== '') { echo ' who can give to ' . ($group[0] === 'B' ? 'a ' : 'an ') . e($group) . ' patient'; } ?>
 </h2>
 
@@ -34,4 +34,7 @@
             </li>
         <?php endforeach; ?>
     </ul>
+    <?php if ($total > count($donors)): ?>
+        <p class="card-note">Showing the first <?= count($donors) ?>. Choose a city or area to see donors closer to you.</p>
+    <?php endif; ?>
 <?php endif; ?>

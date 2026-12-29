@@ -8,6 +8,6 @@ Options -Indexes
 RewriteEngine On
 
 # Private folders and files cannot be opened in the browser
-RewriteRule ^(config|includes|seed|vendor|docs)(/|$) - [R=404,L,NC]
+RewriteRule ^(config|includes|seed|tests|vendor|docs)(/|$) - [R=404,L,NC]
 RewriteRule (^|/)\. - [R=404,L]
-RewriteRule ^(composer\.(json|lock)|README\.md|LICENSE)$ - [R=404,L,NC]
+RewriteRule ^(composer\.(json|lock)|phpunit\.xml|README\.md|LICENSE)$ - [R=404,L,NC]

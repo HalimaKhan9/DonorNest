@@ -9,6 +9,7 @@ use MongoDB\Client;
 use MongoDB\Collection;
 use MongoDB\Driver\Exception\BulkWriteException;
 
+const SEARCH_LIMIT = 48;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_WAIT_MINUTES = 15;
 
@@ -33,6 +34,7 @@ function createIndexes(): void
     collection('donors')->createIndex(['bloodGroup' => 1, 'city' => 1, 'area' => 1]);
     collection('requests')->createIndex(['requesterId' => 1, 'createdAt' => -1]);
     collection('requests')->createIndex(['donorId' => 1, 'createdAt' => -1]);
+    collection('requests')->createIndex(['status' => 1]);
     collection('loginAttempts')->createIndex(['key' => 1]);
     // MongoDB deletes old attempts by itself
     collection('loginAttempts')->createIndex(['createdAt' => 1], ['expireAfterSeconds' => LOGIN_WAIT_MINUTES * 60]);
@@ -167,7 +169,7 @@ function availableDonorFilter(): array
     ];
 }
 
-function searchDonors(array $bloodGroups, string $city = '', string $area = ''): array
+function searchFilter(array $bloodGroups, string $city, string $area): array
 {
     $filter = availableDonorFilter();
     $filter['bloodGroup'] = ['$in' => $bloodGroups];
@@ -178,7 +180,24 @@ function searchDonors(array $bloodGroups, string $city = '', string $area = ''):
         $filter['area'] = $area;
     }
 
-    return collection('donors')->find($filter, ['sort' => ['createdAt' => -1]])->toArray();
+    return $filter;
+}
+
+// Results follow the order of $bloodGroups, so the patient's own group comes first
+// and O- donors are left for people who can only take O-.
+function searchDonors(array $bloodGroups, string $city = '', string $area = ''): array
+{
+    return collection('donors')->aggregate([
+        ['$match' => searchFilter($bloodGroups, $city, $area)],
+        ['$addFields' => ['rank' => ['$indexOfArray' => [$bloodGroups, '$bloodGroup']]]],
+        ['$sort' => ['rank' => 1, 'createdAt' => -1, '_id' => 1]],
+        ['$limit' => SEARCH_LIMIT],
+    ])->toArray();
+}
+
+function countSearchResults(array $bloodGroups, string $city = '', string $area = ''): int
+{
+    return collection('donors')->countDocuments(searchFilter($bloodGroups, $city, $area));
 }
 
 // Returns a count for all eight groups, with 0 where nobody is available.

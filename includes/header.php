@@ -14,7 +14,7 @@ $navLink = function (string $page, string $label) use ($currentPage): void {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle) ?> | DonorNest</title>
-    <meta name="description" content="DonorNest helps students and staff find blood donors near campus.">
+    <meta name="description" content="DonorNest helps people find blood donors on campus and nearby.">
     <meta name="theme-color" content="#FBF4E9">
     <link rel="icon" href="<?= asset('images/logo.svg') ?>" type="image/svg+xml">
     <link rel="preload" href="<?= url('assets/fonts/gloock.woff2') ?>" as="font" type="font/woff2" crossorigin>

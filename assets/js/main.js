@@ -149,7 +149,7 @@ if (searchForm) {
             if (value) params.set(key, value);
         }
         const page = searchForm.action.split('?')[0];
-        history.replaceState(null, '', params.size ? `${page}?${params}` : page);
+        history.replaceState(null, '', params.toString() ? `${page}?${params}` : page);
 
         results.setAttribute('aria-busy', 'true');
         results.replaceChildren(skeleton.content.cloneNode(true));

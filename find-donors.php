@@ -15,11 +15,7 @@ if (!in_array($area, $knownAreas, true)) {
 
 $allowedGroups = $group !== '' ? COMPATIBLE_DONORS[$group] : BLOOD_GROUPS;
 $donors = searchDonors($allowedGroups, $city, $area);
-
-// Show the patient's own group first, so O- donors are left for people who can only take O-
-if ($group !== '') {
-    usort($donors, fn($a, $b) => array_search($a->bloodGroup, $allowedGroups) <=> array_search($b->bloodGroup, $allowedGroups));
-}
+$total = count($donors) < SEARCH_LIMIT ? count($donors) : countSearchResults($allowedGroups, $city, $area);
 
 $names = findUserNames(array_map(fn($donor) => $donor->userId, $donors));
 

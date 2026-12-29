@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" cacheDirectory=".phpunit.cache">
+    <php>
+        <env name="DONORNEST_DB" value="donornest_test" force="true"/>
+    </php>
+    <testsuites>
+        <testsuite name="DonorNest">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

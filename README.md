@@ -17,22 +17,42 @@ A blood donor finder for campus communities, built with PHP and MongoDB.
 
 ![DonorNest home page](docs/screenshots/home.png)
 
-## Overview
+## About
 
-DonorNest helps people find a compatible blood donor nearby. Search by the patient's blood group and area, send a request, and get the donor's phone number once they accept.
+When someone needs blood, the usual way is to post in every group chat and hope the right person sees it. DonorNest keeps willing donors in one place. You pick the patient's blood group and area, see who can safely give, and ask them directly.
 
-> **Note:** Final blood matching and screening is done by the hospital. DonorNest is not a medical service.
+Donors stay in control. Their phone number is hidden until they accept a request, and after a donation they are left out of the search until they have rested for 90 days.
+
+> DonorNest is not a medical service. Final blood matching and screening is always done by the hospital.
 
 ## Features
 
-- **Compatible donor search** by patient's blood group, city and area
-- **Private phone numbers**, shown only to a requester whose request was accepted
-- **90-day rest rule** that leaves recent donors out of the search automatically
-- **Blood requests** marked normal or urgent, which donors accept or reject
-- **Donor profiles** that owners can edit, switch off or delete at any time
-- **Dashboard** for the donor profile, sent requests and received requests
-- **Interactive compatibility checker** with live donor counts
-- **Responsive and accessible** design that respects reduced-motion settings
+**For people who need blood**
+- Search by the patient's blood group, city and area, with compatible groups worked out for you
+- Send a request with the hospital, units, date and a short note
+- Follow each request on the dashboard and call the donor once they accept
+
+**For donors**
+- Accept or reject requests, with urgent ones at the top
+- Switch availability on or off, or delete the profile at any time
+- Confirm a donation with one click, which also starts the rest period
+
+**For everyone**
+- A checker that shows who can give to whom, with live donor counts
+- Works on phones, with a keyboard and without JavaScript
+- Respects the reduced motion setting of the device
+
+## How a request works
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: request sent
+    Pending --> Accepted: donor accepts, phone number is shared
+    Pending --> Rejected: donor rejects
+    Pending --> Expired: needed-by date passes
+    Accepted --> Completed: donor confirms the donation
+    Completed --> [*]: phone hidden, 90 days of rest
+```
 
 ## Screenshots
 
@@ -42,14 +62,12 @@ DonorNest helps people find a compatible blood donor nearby. Search by the patie
 | **Request form** | **Mobile** |
 | ![Blood request form](docs/screenshots/request.png) | <img src="docs/screenshots/mobile.png" alt="Donor search on a phone" width="240"> |
 
-## Tech stack
+## Built with
 
-| Layer | Technology |
-|---|---|
-| Frontend | HTML5, CSS3, vanilla JavaScript |
-| Backend | PHP 8.2+ |
-| Database | MongoDB with the official PHP extension and library |
-| Server | Apache |
+- **PHP 8.2+** without a framework
+- **MongoDB** with the official PHP library
+- **HTML, CSS and vanilla JavaScript**, no build step
+- **PHPUnit** and GitHub Actions for tests
 
 ## Getting started
 
@@ -81,13 +99,13 @@ These steps are for Windows with XAMPP.
 
    If Composer reports that the zip extension is missing, enable `extension=zip` in `php.ini`.
 
-4. Load the sample data and create the database index:
+4. Create the indexes and load the sample data:
 
    ```powershell
    C:\xampp\php\php.exe seed\seed.php
    ```
 
-   > **Warning:** This script deletes all existing data in the `donornest` database.
+   The script stops if the database already has data. Add `--reset` to delete everything and start again, or `--indexes` to only create the indexes.
 
 5. Start Apache and MongoDB, then open <http://localhost/donornest/>.
 
@@ -102,9 +120,19 @@ Both accounts use the password `Demo@1234`. All sample names and phone numbers a
 | `donor@example.com` | Donor with received requests |
 | `requester@example.com` | Requester with sent requests |
 
+### Running the tests
+
+With MongoDB running:
+
+```powershell
+vendor\bin\phpunit
+```
+
+The tests use a separate database called `donornest_test`, so your own data is not touched.
+
 ## Database design
 
-The `donornest` database has three collections linked by ObjectId references. All application queries are in [`includes/db-queries.php`](includes/db-queries.php).
+The main collections are linked by ObjectId references. A fourth one, `loginAttempts`, only holds failed logins for 15 minutes. All queries are in [`includes/db-queries.php`](includes/db-queries.php).
 
 ```mermaid
 erDiagram
@@ -121,7 +149,7 @@ erDiagram
     }
     donors {
         ObjectId _id
-        ObjectId userId
+        ObjectId userId "unique index"
         string bloodGroup
         string city
         string area
@@ -134,53 +162,23 @@ erDiagram
         ObjectId requesterId
         ObjectId donorId
         string bloodGroup "patient"
+        int units
         string hospital
+        date neededBy
         string urgency "Normal, Urgent"
-        string status "Pending, Accepted, Rejected"
+        string note
+        string status "Pending, Accepted, Rejected, Completed"
         date createdAt
+        date completedAt "when completed"
     }
 ```
 
-<details>
-<summary><strong>Sample documents</strong></summary>
+## Design choices
 
-```js
-// users
-{
-  _id: ObjectId("665f1c2e8a1b2c3d4e5f6a01"),
-  name: "Demo Donor",
-  email: "donor@example.com",
-  passwordHash: "$2y$10$...",
-  phone: "0300-0000001",
-  createdAt: ISODate("2026-01-10T09:00:00Z")
-}
-
-// donors
-{
-  _id: ObjectId("665f1c2e8a1b2c3d4e5f6b01"),
-  userId: ObjectId("665f1c2e8a1b2c3d4e5f6a01"),
-  bloodGroup: "O-",
-  city: "Faisalabad",
-  area: "University Campus",
-  lastDonation: null,
-  available: true,
-  createdAt: ISODate("2026-01-10T09:05:00Z")
-}
-
-// requests
-{
-  _id: ObjectId("665f1c2e8a1b2c3d4e5f6c01"),
-  requesterId: ObjectId("665f1c2e8a1b2c3d4e5f6a02"),
-  donorId: ObjectId("665f1c2e8a1b2c3d4e5f6b01"),
-  bloodGroup: "A+",
-  hospital: "Sample City Hospital",
-  urgency: "Urgent",
-  status: "Pending",
-  createdAt: ISODate("2026-01-11T14:30:00Z")
-}
-```
-
-</details>
+- **The rest period is a query, not a scheduled job.** The search compares `lastDonation` with today, so donors come back on the right day without anything running in the background.
+- **Expired is never saved.** It is worked out from `neededBy` whenever a pending request is shown or answered, so it cannot be out of date.
+- **The patient's own group is listed first.** O- donors can help everyone, so they appear last and are kept for patients who can only receive O-.
+- **One query reads phone numbers.** `findSharedPhones()` only returns donors with an accepted request from the person who is logged in.
 
 ## Blood compatibility
 
@@ -200,6 +198,7 @@ Donor search uses these red cell rules.
 ## Security
 
 - Passwords are hashed with `password_hash()`
+- Five failed logins block that email and IP address for 15 minutes
 - Forms are protected by CSRF tokens, and session cookies are `httpOnly` and `sameSite`
 - Input is validated on the server and output is escaped
 - Queries accept only text values, which prevents operator injection
@@ -212,24 +211,25 @@ Donor search uses these red cell rules.
 donornest/
 ├── assets/      Stylesheet, script, images and fonts
 ├── config/      Configuration (config.php is not committed)
-├── docs/        Documentation and screenshots
+├── docs/        Screenshots
 ├── includes/    Database queries, helpers and shared layout
 ├── seed/        Sample data script
+├── tests/       PHPUnit tests
 └── *.php        Application pages
 ```
 
-## Roadmap
+## Ideas for later
 
-- [ ] Email or SMS alerts for new requests
-- [ ] Email and phone verification
-- [ ] Password reset and account editing
-- [ ] Map view with distance search
-- [ ] Admin panel for reviewing donor profiles
+- Email or SMS alerts for new requests
+- Email and phone verification
+- Password reset by email
+- Map view with distance search
+- Admin panel for reviewing donor profiles
 
 ## Credits
 
 - [Gloock](https://github.com/duartp/gloock) and [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) fonts, under the SIL Open Font License 1.1 (see `assets/fonts`)
-- Logo and illustrations made for this project
+- Logo and illustrations made for DonorNest
 
 ## License
 
