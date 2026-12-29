@@ -29,7 +29,8 @@ const PLACES = [
     ],
 ];
 
-const REST_DAYS = 90;
+// Days between two donations. Women need longer to build up their iron again.
+const REST_DAYS = ['Male' => 90, 'Female' => 120];
 const MAX_UNITS = 10;
 
 // How far ahead a request can be planned
@@ -46,21 +47,26 @@ function today(): DateTimeImmutable
     return new DateTimeImmutable(date('Y-m-d'), new DateTimeZone('UTC'));
 }
 
-// Someone whose last donation was on or before this date can donate again.
-function ninetyDaysAgo(): UTCDateTime
+// Older profiles have no gender, so they get the longer rest to be safe.
+function restDays(object $donor): int
 {
-    return new UTCDateTime(today()->modify('-' . REST_DAYS . ' days'));
+    return REST_DAYS[$donor->gender ?? ''] ?? max(REST_DAYS);
+}
+
+function daysAgo(int $days): UTCDateTime
+{
+    return new UTCDateTime(today()->modify("-$days days"));
 }
 
 function isResting(object $donor): bool
 {
     return $donor->lastDonation !== null
-        && $donor->lastDonation->toDateTime() > ninetyDaysAgo()->toDateTime();
+        && $donor->lastDonation->toDateTime() > daysAgo(restDays($donor))->toDateTime();
 }
 
 function restEndsOn(object $donor): string
 {
-    return $donor->lastDonation->toDateTime()->modify('+' . REST_DAYS . ' days')->format('j M Y');
+    return $donor->lastDonation->toDateTime()->modify('+' . restDays($donor) . ' days')->format('j M Y');
 }
 
 // Expired is worked out from the date and never saved. A request can be answered

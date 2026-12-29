@@ -16,6 +16,7 @@ if (isPost() && inputText($_POST, 'action') === 'delete') {
 
 $errors = [];
 $bloodGroup = $donor->bloodGroup ?? '';
+$gender = $donor->gender ?? '';
 $city = $donor->city ?? '';
 $area = $donor->area ?? '';
 $lastDonation = isset($donor->lastDonation) ? $donor->lastDonation->toDateTime()->format('Y-m-d') : '';
@@ -24,6 +25,7 @@ if (isPost()) {
     checkCsrf();
 
     $bloodGroup = inputBloodGroup($_POST, 'bloodGroup');
+    $gender = inputText($_POST, 'gender');
     $city = inputText($_POST, 'city');
     $area = inputText($_POST, 'area');
     $lastDonation = inputText($_POST, 'lastDonation');
@@ -31,6 +33,9 @@ if (isPost()) {
 
     if ($bloodGroup === '') {
         $errors['bloodGroup'] = 'Choose your blood group.';
+    }
+    if (!isset(REST_DAYS[$gender])) {
+        $errors['gender'] = 'Choose your gender.';
     }
     if (!isset(PLACES[$city])) {
         $errors['city'] = 'Choose your city.';
@@ -47,7 +52,7 @@ if (isPost()) {
     if ($errors === []) {
         if ($donor === null) {
             try {
-                createDonor($myUserId, $bloodGroup, $city, $area, $donationDate);
+                createDonor($myUserId, $bloodGroup, $gender, $city, $area, $donationDate);
             } catch (MongoDB\Driver\Exception\BulkWriteException $error) {
                 // The form was sent twice, so the profile is already there
                 if (!isDuplicateKey($error)) {
@@ -56,7 +61,7 @@ if (isPost()) {
             }
             flash('success', 'You are now a donor. Thank you.');
         } else {
-            updateDonor($myUserId, $bloodGroup, $city, $area, $donationDate);
+            updateDonor($myUserId, $bloodGroup, $gender, $city, $area, $donationDate);
             flash('success', 'Your donor profile is updated.');
         }
         redirect('dashboard.php');
@@ -80,6 +85,16 @@ require __DIR__ . '/includes/header.php';
             <?php bloodGroupPicker('bloodGroup', $bloodGroup, true); ?>
             <?php fieldError($errors, 'bloodGroup'); ?>
         </fieldset>
+        <fieldset class="field"<?= errorAttributes($errors, 'gender') ?>>
+            <legend>Gender</legend>
+            <div class="choices">
+                <?php foreach (array_keys(REST_DAYS) as $option): ?>
+                    <label class="choice"><input type="radio" name="gender" value="<?= $option ?>"<?= $gender === $option ? ' checked' : '' ?> required><span><?= $option ?></span></label>
+                <?php endforeach; ?>
+            </div>
+            <p class="hint">Not shown to anyone. Men rest <?= REST_DAYS['Male'] ?> days after a donation and women <?= REST_DAYS['Female'] ?>.</p>
+            <?php fieldError($errors, 'gender'); ?>
+        </fieldset>
         <div class="field-pair">
             <div class="field">
                 <label for="city">City</label>
@@ -95,7 +110,7 @@ require __DIR__ . '/includes/header.php';
         <div class="field">
             <label for="lastDonation">Last donation date (optional)</label>
             <input id="lastDonation" name="lastDonation" type="date" value="<?= e($lastDonation) ?>" min="1950-01-01" max="<?= date('Y-m-d') ?>"<?= errorAttributes($errors, 'lastDonation') ?>>
-            <p class="hint">Leave it empty if you have never donated. You are listed again <?= REST_DAYS ?> days after a donation.</p>
+            <p class="hint">Leave it empty if you have never donated. You are listed again after you have rested.</p>
             <?php fieldError($errors, 'lastDonation'); ?>
         </div>
         <?php if ($donor === null): ?>

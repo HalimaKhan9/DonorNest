@@ -22,7 +22,7 @@ final class QueriesTest extends TestCase
         }
         $this->requester = createUser('Sana Riaz', 'sana@example.com', 'hash', '0300-0000001');
         $this->donorUser = createUser('Bilal Akram', 'bilal@example.com', 'hash', '0300-0000002');
-        $this->donor = createDonor($this->donorUser, 'O-', 'Lahore', 'Gulberg', null);
+        $this->donor = createDonor($this->donorUser, 'O-', 'Male', 'Lahore', 'Gulberg', null);
     }
 
     private function request(int $neededInDays = 1): ObjectId
@@ -32,9 +32,9 @@ final class QueriesTest extends TestCase
 
     public function testSearchLeavesOutRestingAndSwitchedOffDonors(): void
     {
-        createDonor(new ObjectId(), 'O-', 'Lahore', 'Gulberg', day(-10));
-        createDonor(new ObjectId(), 'O-', 'Lahore', 'Gulberg', null, false);
-        createDonor(new ObjectId(), 'B+', 'Lahore', 'Gulberg', null);
+        createDonor(new ObjectId(), 'O-', 'Male', 'Lahore', 'Gulberg', day(-10));
+        createDonor(new ObjectId(), 'O-', 'Male', 'Lahore', 'Gulberg', null, false);
+        createDonor(new ObjectId(), 'B+', 'Male', 'Lahore', 'Gulberg', null);
 
         $found = searchDonors(['O-'], 'Lahore');
         $this->assertCount(1, $found);
@@ -47,15 +47,26 @@ final class QueriesTest extends TestCase
 
     public function testSearchShowsThePatientsOwnGroupFirstAndStopsAtTheLimit(): void
     {
-        createDonor(new ObjectId(), 'A+', 'Lahore', 'Gulberg', null);
+        createDonor(new ObjectId(), 'A+', 'Male', 'Lahore', 'Gulberg', null);
         $groups = array_map(fn($donor) => $donor->bloodGroup, searchDonors(COMPATIBLE_DONORS['A+']));
         $this->assertSame(['A+', 'O-'], $groups);
 
         for ($i = 0; $i < SEARCH_LIMIT; $i++) {
-            createDonor(new ObjectId(), 'A+', 'Lahore', 'Gulberg', null);
+            createDonor(new ObjectId(), 'A+', 'Male', 'Lahore', 'Gulberg', null);
         }
         $this->assertCount(SEARCH_LIMIT, searchDonors(COMPATIBLE_DONORS['A+']));
         $this->assertSame(SEARCH_LIMIT + 2, countSearchResults(COMPATIBLE_DONORS['A+']));
+    }
+
+    public function testWomenComeBackToTheSearchLaterThanMen(): void
+    {
+        collection('donors')->deleteMany([]);
+        $man = createDonor(new ObjectId(), 'O-', 'Male', 'Lahore', 'Gulberg', day(-100));
+        $woman = createDonor(new ObjectId(), 'O-', 'Female', 'Lahore', 'Gulberg', day(-100));
+        $this->assertEquals([$man], array_map(fn($donor) => $donor->_id, searchDonors(['O-'])));
+
+        collection('donors')->updateOne(['_id' => $woman], ['$set' => ['lastDonation' => day(-120)]]);
+        $this->assertCount(2, searchDonors(['O-']));
     }
 
     public function testEmailAndDonorProfileAreUnique(): void
@@ -68,7 +79,7 @@ final class QueriesTest extends TestCase
         }
 
         $this->expectException(BulkWriteException::class);
-        createDonor($this->donorUser, 'A+', 'Lahore', 'Gulberg', null);
+        createDonor($this->donorUser, 'A+', 'Male', 'Lahore', 'Gulberg', null);
     }
 
     public function testPhoneIsSharedOnlyWhileARequestIsAccepted(): void

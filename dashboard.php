@@ -22,7 +22,7 @@ if (isPost()) {
         }
 
     } elseif (in_array($action, ['accept', 'complete'], true) && $myDonor !== null && isResting($myDonor)) {
-        flash('error', 'You donated in the last ' . REST_DAYS . ' days. You can donate again on ' . restEndsOn($myDonor) . '.');
+        flash('error', 'You donated in the last ' . restDays($myDonor) . ' days. You can donate again on ' . restEndsOn($myDonor) . '.');
 
     } elseif ($action === 'accept' && $requestId !== null && $myDonor !== null) {
         if (answerRequest($requestId, $myDonor->_id, 'Accepted')) {
@@ -40,7 +40,7 @@ if (isPost()) {
 
     } elseif ($action === 'complete' && $requestId !== null && $myDonor !== null) {
         if (completeRequest($requestId, $myDonor->_id)) {
-            flash('success', 'Thank you for donating. You are resting for the next ' . REST_DAYS . ' days.');
+            flash('success', 'Thank you for donating. You are resting for the next ' . restDays($myDonor) . ' days.');
         } else {
             flash('error', 'Only an accepted request can be completed.');
         }
@@ -134,7 +134,7 @@ require __DIR__ . '/includes/header.php';
                     <?php elseif ($request->status === 'Accepted'): ?>
                         <p class="request-note">They can see your phone number and will call you.</p>
                         <?php if (!isResting($myDonor)): ?>
-                            <?php requestButton($request, 'complete', 'I donated', false, 'Did you give blood for this request? You will be hidden from the search for ' . REST_DAYS . ' days.'); ?>
+                            <?php requestButton($request, 'complete', 'I donated', false, 'Did you give blood for this request? You will be hidden from the search for ' . restDays($myDonor) . ' days.'); ?>
                         <?php endif; ?>
                     <?php elseif ($request->status === 'Completed'): ?>
                         <p class="request-note">You donated on <?= showDate($request->completedAt) ?>. Thank you.</p>

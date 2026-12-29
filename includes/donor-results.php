@@ -10,7 +10,7 @@
     <div class="empty">
         <img src="<?= asset('images/heart-empty.svg') ?>" alt="" width="110" height="135">
         <h3>No donors here right now</h3>
-        <p>Try all areas or another city. Donors who gave blood in the last 90 days are resting and are not listed.</p>
+        <p>Try all areas or another city. Donors who gave blood recently are resting and are not listed.</p>
         <a class="button button-quiet" href="<?= url('find-donors.php' . ($group !== '' ? '?group=' . urlencode($group) : '')) ?>">Search all cities</a>
     </div>
 <?php else: ?>

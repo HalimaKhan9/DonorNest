@@ -124,11 +124,12 @@ function findSharedPhones(ObjectId $requesterId): array
 
 // Donors
 
-function createDonor(ObjectId $userId, string $bloodGroup, string $city, string $area, ?UTCDateTime $lastDonation, bool $available = true): ObjectId
+function createDonor(ObjectId $userId, string $bloodGroup, string $gender, string $city, string $area, ?UTCDateTime $lastDonation, bool $available = true): ObjectId
 {
     return collection('donors')->insertOne([
         'userId'       => $userId,
         'bloodGroup'   => $bloodGroup,
+        'gender'       => $gender,
         'city'         => $city,
         'area'         => $area,
         'lastDonation' => $lastDonation,
@@ -164,7 +165,8 @@ function availableDonorFilter(): array
         'available' => true,
         '$or'       => [
             ['lastDonation' => null],
-            ['lastDonation' => ['$lte' => ninetyDaysAgo()]],
+            ['lastDonation' => ['$lte' => daysAgo(max(REST_DAYS))]],
+            ['gender' => 'Male', 'lastDonation' => ['$lte' => daysAgo(REST_DAYS['Male'])]],
         ],
     ];
 }
@@ -220,12 +222,13 @@ function countAllDonors(): int
     return collection('donors')->countDocuments();
 }
 
-function updateDonor(ObjectId $userId, string $bloodGroup, string $city, string $area, ?UTCDateTime $lastDonation): void
+function updateDonor(ObjectId $userId, string $bloodGroup, string $gender, string $city, string $area, ?UTCDateTime $lastDonation): void
 {
     collection('donors')->updateOne(
         ['userId' => $userId],
         ['$set' => [
             'bloodGroup'   => $bloodGroup,
+            'gender'       => $gender,
             'city'         => $city,
             'area'         => $area,
             'lastDonation' => $lastDonation,

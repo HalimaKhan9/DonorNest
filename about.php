@@ -20,7 +20,7 @@ require __DIR__ . '/includes/header.php';
     </section>
     <section class="reveal">
         <h2>Donors get time to rest</h2>
-        <p>Anyone who donated in the last <?= REST_DAYS ?> days is left out of the search and comes back automatically.</p>
+        <p>After a donation, men are left out of the search for <?= REST_DAYS['Male'] ?> days and women for <?= REST_DAYS['Female'] ?>. They come back automatically.</p>
     </section>
     <section class="reveal about-wide">
         <h2>Which groups match</h2>

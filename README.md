@@ -21,7 +21,7 @@ A blood donor finder for campus communities, built with PHP and MongoDB.
 
 When someone needs blood, the usual way is to post in every group chat and hope the right person sees it. DonorNest keeps willing donors in one place. You pick the patient's blood group and area, see who can safely give, and ask them directly.
 
-Donors stay in control. Their phone number is hidden until they accept a request, and after a donation they are left out of the search until they have rested for 90 days.
+Donors stay in control. Their phone number is hidden until they accept a request, and after a donation they are left out of the search until they have rested, 90 days for men and 120 for women.
 
 > DonorNest is not a medical service. Final blood matching and screening is always done by the hospital.
 
@@ -51,7 +51,7 @@ stateDiagram-v2
     Pending --> Rejected: donor rejects
     Pending --> Expired: needed-by date passes
     Accepted --> Completed: donor confirms the donation
-    Completed --> [*]: phone hidden, 90 days of rest
+    Completed --> [*]: phone hidden, rest period starts
 ```
 
 ## Screenshots
@@ -151,6 +151,7 @@ erDiagram
         ObjectId _id
         ObjectId userId "unique index"
         string bloodGroup
+        string gender "Male, Female"
         string city
         string area
         date lastDonation "or null"

@@ -30,19 +30,23 @@ final class BloodTest extends TestCase
     }
 
     #[DataProvider('donationDays')]
-    public function testDonorsRestForNinetyDays(?int $daysAgo, bool $resting): void
+    public function testRestPeriod(?string $gender, ?int $daysAgo, bool $resting): void
     {
-        $donor = (object) ['lastDonation' => $daysAgo === null ? null : day(-$daysAgo)];
+        $donor = (object) ['gender' => $gender, 'lastDonation' => $daysAgo === null ? null : day(-$daysAgo)];
         $this->assertSame($resting, isResting($donor));
     }
 
     public static function donationDays(): array
     {
         return [
-            'never donated' => [null, false],
-            'today'         => [0, true],
-            '89 days ago'   => [89, true],
-            '90 days ago'   => [90, false],
+            'never donated'         => ['Male', null, false],
+            'today'                 => ['Male', 0, true],
+            'man after 89 days'     => ['Male', 89, true],
+            'man after 90 days'     => ['Male', 90, false],
+            'woman after 119 days'  => ['Female', 119, true],
+            'woman after 120 days'  => ['Female', 120, false],
+            'gender not saved, 100' => [null, 100, true],
+            'gender not saved, 120' => [null, 120, false],
         ];
     }
 
