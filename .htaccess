@@ -1,0 +1,13 @@
+# Friendly "page not found" page.
+# If you rename the project folder, change /donornest here and in config/config.php.
+ErrorDocument 404 /donornest/404.php
+
+# Never list the files of a folder
+Options -Indexes
+
+RewriteEngine On
+
+# Private folders and files cannot be opened in the browser
+RewriteRule ^(config|includes|seed|vendor|docs)(/|$) - [R=404,L,NC]
+RewriteRule (^|/)\. - [R=404,L]
+RewriteRule ^(composer\.(json|lock)|README\.md|LICENSE)$ - [R=404,L,NC]

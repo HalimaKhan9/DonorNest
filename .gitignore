@@ -1,0 +1,10 @@
+vendor/
+config/config.php
+
+# Computer and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+
+.phpunit.cache/

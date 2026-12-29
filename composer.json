@@ -1,0 +1,11 @@
+{
+    "name": "donornest/donornest",
+    "description": "DonorNest, a campus blood donor finder built with PHP and MongoDB",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "ext-mongodb": "*",
+        "mongodb/mongodb": "^2.5"
+    }
+}
