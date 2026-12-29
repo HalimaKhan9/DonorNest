@@ -1,7 +1,3 @@
-/* DonorNest styles
-   1 Basics  2 Buttons and forms  3 Header, footer, messages  4 Drops and heart
-   5 Home  6 Find donors  7 Dashboard  8 Other pages  9 Phones  10 Reduced motion */
-
 @font-face {
     font-family: "Gloock";
     src: url("../fonts/gloock.woff2") format("woff2");
@@ -36,7 +32,7 @@
     --ease-out: cubic-bezier(.2, .8, .2, 1);
 }
 
-/* ---------- 1 Basics ---------- */
+/* Basics */
 *, *::before, *::after { box-sizing: border-box; }
 
 html { scroll-padding-top: 96px; -webkit-text-size-adjust: 100%; }
@@ -86,7 +82,7 @@ a:hover { color: var(--red-deep); }
 }
 .skip-link:focus { position: fixed; top: 12px; left: 12px; z-index: 50; padding: 10px 16px; background: var(--paper); }
 
-/* ---------- 2 Buttons and forms ---------- */
+/* Buttons and forms */
 .button {
     position: relative;
     overflow: hidden;
@@ -182,7 +178,7 @@ input:hover, select:hover:not(:disabled) { border-color: var(--ink-soft); }
 .choice-urgent input:checked + span { background: var(--red); color: #fff; }
 .choice input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 3px; }
 
-/* ---------- 3 Header, footer, messages ---------- */
+/* Header, footer, messages */
 .site-header {
     position: sticky; top: 0; z-index: 20;
     background: var(--cream);
@@ -254,7 +250,7 @@ input:hover, select:hover:not(:disabled) { border-color: var(--ink-soft); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(20px); } }
 
-/* ---------- 4 Drops and heart ---------- */
+/* Drops and heart */
 .drops { display: grid; grid-template-columns: repeat(8, minmax(0, 60px)); gap: 12px 14px; }
 .drop { position: relative; display: block; width: 100%; max-width: 60px; aspect-ratio: 48 / 60; }
 .drop svg { width: 100%; height: 100%; overflow: visible; }
@@ -335,7 +331,7 @@ label.drop input { position: absolute; inset: 0; width: 100%; height: 100%; marg
     ::view-transition-new(root) { animation-duration: .28s; }
 }
 
-/* ---------- 5 Home ---------- */
+/* Home */
 .hero { overflow: hidden; }
 .hero-grid { display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 32px; min-height: min(660px, 100vh - 73px); padding-block: 40px; }
 .hero h1 { font-size: clamp(2.7rem, 1.4rem + 5vw, 5.1rem); line-height: 1.02; }
@@ -388,7 +384,7 @@ label.drop input { position: absolute; inset: 0; width: 100%; height: 100%; marg
 .closing h2 { max-width: 18em; margin-inline: auto; }
 .closing p { margin-block: 14px 28px; color: var(--ink-soft); }
 
-/* ---------- 6 Find donors ---------- */
+/* Find donors */
 .finder-form {
     display: grid; grid-template-columns: 1fr 1fr; gap: 28px 48px;
     padding: clamp(20px, 3vw, 32px);
@@ -426,7 +422,7 @@ label.drop input { position: absolute; inset: 0; width: 100%; height: 100%; marg
 .empty h3 { font: 400 1.6rem/1.2 var(--display); }
 .empty p { max-width: 34em; margin: 10px auto 20px; color: var(--ink-soft); }
 
-/* ---------- 7 Dashboard ---------- */
+/* Dashboard */
 .dashboard { display: grid; grid-template-columns: 300px 1fr; align-items: start; gap: 40px; }
 .profile { display: grid; gap: 14px; padding: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
 .dashboard h2 { font-size: 1.55rem; }
@@ -467,7 +463,7 @@ label.drop input { position: absolute; inset: 0; width: 100%; height: 100%; marg
 .phone { display: inline-flex; align-items: center; min-height: 44px; margin-top: 14px; padding: 6px 20px; background: #1F5C38; color: #fff; border-radius: 999px; font-weight: 650; text-decoration: none; font-variant-numeric: tabular-nums; }
 .phone:hover { background: #164429; color: #fff; }
 
-/* ---------- 8 Other pages ---------- */
+/* Other pages */
 .auth { display: grid; grid-template-columns: 1fr minmax(0, 480px); align-items: center; gap: 56px; padding-block: 52px 72px; }
 .auth-art { justify-self: center; width: min(100%, 270px); }
 .auth-art img { animation: heart-beat 2.6s ease-in-out .6s infinite; }
@@ -492,7 +488,7 @@ thead th { border-bottom: 2px solid var(--red); }
 tbody th { width: 9em; color: var(--red); font-size: 1.1rem; }
 .about-body .notice { margin-bottom: 0; max-width: none; }
 
-/* ---------- 9 Tablets and phones ---------- */
+/* Tablets and phones */
 @media (max-width: 960px) {
     .finder-form { grid-template-columns: 1fr; }
     .dashboard { grid-template-columns: 1fr; }
@@ -543,7 +539,7 @@ tbody th { width: 9em; color: var(--red); font-size: 1.1rem; }
     .hero .button { width: 100%; }
 }
 
-/* ---------- 10 Reduced motion ---------- */
+/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation: none !important;

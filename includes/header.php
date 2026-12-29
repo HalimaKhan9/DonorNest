@@ -1,5 +1,5 @@
 <?php
-/* Top of every page. Set $pageTitle before including it. */
+// Pages set $pageTitle before including this file.
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
 $loggedIn = currentUserId() !== null;
 

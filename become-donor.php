@@ -1,11 +1,9 @@
 <?php
-/* Create, edit or delete my donor profile. */
 require __DIR__ . '/includes/init.php';
 
 $myUserId = requireLogin('become-donor.php');
 $donor = findDonorByUser($myUserId);
 
-// DELETE
 if (isPost() && inputText($_POST, 'action') === 'delete') {
     checkCsrf();
     if (deleteDonor($myUserId)) {
@@ -22,17 +20,16 @@ $city = $donor->city ?? '';
 $area = $donor->area ?? '';
 $lastDonation = isset($donor->lastDonation) ? $donor->lastDonation->toDateTime()->format('Y-m-d') : '';
 
-// INSERT or UPDATE
 if (isPost()) {
     checkCsrf();
 
-    $bloodGroup = inputText($_POST, 'bloodGroup');
+    $bloodGroup = inputBloodGroup($_POST, 'bloodGroup');
     $city = inputText($_POST, 'city');
     $area = inputText($_POST, 'area');
     $lastDonation = inputText($_POST, 'lastDonation');
     $donationDate = $lastDonation === '' ? null : dateFromInput($lastDonation);
 
-    if (!in_array($bloodGroup, BLOOD_GROUPS, true)) {
+    if ($bloodGroup === '') {
         $errors['bloodGroup'] = 'Choose your blood group.';
     }
     if (!isset(PLACES[$city])) {

@@ -1,4 +1,3 @@
-<?php /* Shown when MongoDB is not running or something unexpected breaks. */ ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,8 +10,13 @@
 <body>
 <main class="wrap message-page">
     <img src="<?= asset('images/heart-empty.svg') ?>" alt="" width="130" height="160">
-    <h1>We can't reach the donor list</h1>
-    <p>The database is not answering. Check that the MongoDB service is running, then try again.</p>
+    <?php if ($databaseDown): ?>
+        <h1>We can't reach the donor list</h1>
+        <p>The database is not answering. Check that the MongoDB service is running, then try again.</p>
+    <?php else: ?>
+        <h1>Something went wrong</h1>
+        <p>The page could not be loaded. Please try again in a moment.</p>
+    <?php endif; ?>
     <p><a class="button" href="<?= url('index.php') ?>">Try again</a></p>
 </main>
 </body>

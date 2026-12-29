@@ -1,14 +1,10 @@
 <?php
 require __DIR__ . '/includes/init.php';
 
-// Read the search. Anything that is not in our own lists is ignored.
-$group = inputText($_GET, 'group');
+$group = inputBloodGroup($_GET, 'group');
 $city = inputText($_GET, 'city');
 $area = inputText($_GET, 'area');
 
-if (!in_array($group, BLOOD_GROUPS, true)) {
-    $group = '';
-}
 if (!isset(PLACES[$city])) {
     $city = '';
 }
@@ -17,18 +13,16 @@ if (!in_array($area, $knownAreas, true)) {
     $area = '';
 }
 
-// Without a patient group we show donors of every group
 $allowedGroups = $group !== '' ? COMPATIBLE_DONORS[$group] : BLOOD_GROUPS;
 $donors = searchDonors($allowedGroups, $city, $area);
 
-// The patient's own group comes first, so rare O- donors are kept for those who need them
+// Show the patient's own group first, so O- donors are left for people who can only take O-
 if ($group !== '') {
     usort($donors, fn($a, $b) => array_search($a->bloodGroup, $allowedGroups) <=> array_search($b->bloodGroup, $allowedGroups));
 }
 
 $names = findUserNames(array_map(fn($donor) => $donor->userId, $donors));
 
-// Mark donors that already have a pending request from me
 $myUserId = currentUserId();
 $pendingDonorIds = [];
 if ($myUserId !== null) {
@@ -39,7 +33,7 @@ if ($myUserId !== null) {
     }
 }
 
-// JavaScript asks only for the list of cards
+// main.js asks for the cards only, without the rest of the page
 if (isset($_GET['partial'])) {
     require __DIR__ . '/includes/donor-results.php';
     exit;
@@ -55,7 +49,7 @@ require __DIR__ . '/includes/header.php';
 </div>
 
 <div class="wrap finder">
-    <form class="finder-form" method="get" data-search data-checker>
+    <form class="finder-form" method="get" data-search data-checker data-compatible="<?= e(json_encode(COMPATIBLE_DONORS)) ?>">
         <fieldset>
             <legend>Patient's blood group</legend>
             <?php bloodGroupPicker('group', $group); ?>

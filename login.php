@@ -12,7 +12,7 @@ if (isPost()) {
     checkCsrf();
 
     $email = strtolower(inputText($_POST, 'email'));
-    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $password = inputPassword('password');
 
     $user = $email !== '' ? findUserByEmail($email) : null;
 
@@ -22,7 +22,7 @@ if (isPost()) {
         goToReturnPage();
     }
 
-    // The same message for both cases, so nobody can test which emails exist
+    // Does not say which of the two was wrong
     $errors['login'] = 'The email and password do not match. Check both and try again.';
 }
 

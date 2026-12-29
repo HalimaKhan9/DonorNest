@@ -1,18 +1,14 @@
 <?php
 /*
- * ALL database queries of DonorNest are in this one file.
- *
- * Database:    donornest
- * Collections: users, donors, requests
- * Operations:  insertOne, find, findOne, updateOne, deleteOne
+ * Every database query lives in this file. The pages only call these functions.
  */
 
 use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\UTCDateTime;
 use MongoDB\Client;
 use MongoDB\Collection;
+use MongoDB\Driver\Exception\BulkWriteException;
 
-// Connect to MongoDB once and return the collection we ask for.
 function collection(string $name): Collection
 {
     static $database = null;
@@ -26,39 +22,47 @@ function collection(string $name): Collection
     return $database->selectCollection($name);
 }
 
+// Safe to run again: MongoDB skips indexes that already exist.
+function createIndexes(): void
+{
+    collection('users')->createIndex(['email' => 1], ['unique' => true]);
+    collection('donors')->createIndex(['userId' => 1], ['unique' => true]);
+    collection('donors')->createIndex(['bloodGroup' => 1, 'city' => 1, 'area' => 1]);
+    collection('requests')->createIndex(['requesterId' => 1, 'createdAt' => -1]);
+    collection('requests')->createIndex(['donorId' => 1, 'createdAt' => -1]);
+}
 
-/* ---------------------------- users ---------------------------- */
+// True when an insert was refused by a unique index.
+function isDuplicateKey(BulkWriteException $error): bool
+{
+    return $error->getCode() === 11000;
+}
 
-// INSERT: save a new user when someone registers.
+
+// Users
+
 function createUser(string $name, string $email, string $passwordHash, string $phone): ObjectId
 {
-    $result = collection('users')->insertOne([
+    return collection('users')->insertOne([
         'name'         => $name,
         'email'        => $email,
         'passwordHash' => $passwordHash,
         'phone'        => $phone,
         'createdAt'    => new UTCDateTime(),
-    ]);
-
-    return $result->getInsertedId();
+    ])->getInsertedId();
 }
 
-// FIND ONE: get a user by email (used for login and to check for a duplicate email).
 function findUserByEmail(string $email): ?object
 {
     return collection('users')->findOne(['email' => $email]);
 }
 
-// FIND ONE: get the name of one user (the password and phone are not loaded).
 function findUserById(ObjectId $userId): ?object
 {
-    return collection('users')->findOne(
-        ['_id' => $userId],
-        ['projection' => ['name' => 1]]
-    );
+    return collection('users')->findOne(['_id' => $userId], ['projection' => ['name' => 1]]);
 }
 
-// FIND: get the names of many users at once with $in (phone numbers are not loaded).
+// Returns names keyed by user id.
 function findUserNames(array $userIds): array
 {
     $users = collection('users')->find(
@@ -73,37 +77,33 @@ function findUserNames(array $userIds): array
     return $names;
 }
 
-// FIND ONE: get a phone number, only if this requester has an accepted request with this donor.
-function findDonorPhone(ObjectId $requestId, ObjectId $requesterId): ?string
+// Phone numbers keyed by user id, limited to donors who accepted a request from this person.
+// This is the only query that reads someone else's phone number.
+function findSharedPhones(ObjectId $requesterId): array
 {
-    $request = collection('requests')->findOne([
-        '_id'         => $requestId,
+    $donorIds = collection('requests')->distinct('donorId', [
         'requesterId' => $requesterId,
         'status'      => 'Accepted',
     ]);
-    if ($request === null) {
-        return null;
-    }
-
-    $donor = findDonorById($request->donorId);
-    if ($donor === null) {
-        return null;
-    }
-
-    $user = collection('users')->findOne(
-        ['_id' => $donor->userId],
+    $userIds = collection('donors')->distinct('userId', ['_id' => ['$in' => $donorIds]]);
+    $users = collection('users')->find(
+        ['_id' => ['$in' => $userIds]],
         ['projection' => ['phone' => 1]]
     );
-    return $user->phone ?? null;
+
+    $phones = [];
+    foreach ($users as $user) {
+        $phones[(string) $user->_id] = $user->phone;
+    }
+    return $phones;
 }
 
 
-/* ---------------------------- donors --------------------------- */
+// Donors
 
-// INSERT: save a donor profile. userId is a reference to users._id.
 function createDonor(ObjectId $userId, string $bloodGroup, string $city, string $area, ?UTCDateTime $lastDonation, bool $available = true): ObjectId
 {
-    $result = collection('donors')->insertOne([
+    return collection('donors')->insertOne([
         'userId'       => $userId,
         'bloodGroup'   => $bloodGroup,
         'city'         => $city,
@@ -111,24 +111,20 @@ function createDonor(ObjectId $userId, string $bloodGroup, string $city, string 
         'lastDonation' => $lastDonation,
         'available'    => $available,
         'createdAt'    => new UTCDateTime(),
-    ]);
-
-    return $result->getInsertedId();
+    ])->getInsertedId();
 }
 
-// FIND ONE: get a donor profile by its own _id.
 function findDonorById(ObjectId $donorId): ?object
 {
     return collection('donors')->findOne(['_id' => $donorId]);
 }
 
-// FIND ONE: get the donor profile that belongs to a user.
 function findDonorByUser(ObjectId $userId): ?object
 {
     return collection('donors')->findOne(['userId' => $userId]);
 }
 
-// FIND: get many donor profiles at once with $in (used on the dashboard).
+// Returns donor profiles keyed by donor id.
 function findDonorsByIds(array $donorIds): array
 {
     $donors = [];
@@ -138,18 +134,22 @@ function findDonorsByIds(array $donorIds): array
     return $donors;
 }
 
-// FIND: search donors who are available and have not donated in the last 90 days.
-// $in keeps only the compatible blood groups. $or and $lte apply the 90-day rule.
-function searchDonors(array $bloodGroups, string $city = '', string $area = ''): array
+// Donors who are switched on and have rested long enough since their last donation.
+function availableDonorFilter(): array
 {
-    $filter = [
-        'available'  => true,
-        'bloodGroup' => ['$in' => $bloodGroups],
-        '$or'        => [
+    return [
+        'available' => true,
+        '$or'       => [
             ['lastDonation' => null],
             ['lastDonation' => ['$lte' => ninetyDaysAgo()]],
         ],
     ];
+}
+
+function searchDonors(array $bloodGroups, string $city = '', string $area = ''): array
+{
+    $filter = availableDonorFilter();
+    $filter['bloodGroup'] = ['$in' => $bloodGroups];
     if ($city !== '') {
         $filter['city'] = $city;
     }
@@ -160,13 +160,26 @@ function searchDonors(array $bloodGroups, string $city = '', string $area = ''):
     return collection('donors')->find($filter, ['sort' => ['createdAt' => -1]])->toArray();
 }
 
-// FIND: get only the _id of every donor, so the home page can show how many there are.
-function countAllDonors(): int
+// Returns a count for all eight groups, with 0 where nobody is available.
+function countAvailableByGroup(): array
 {
-    return count(collection('donors')->find([], ['projection' => ['_id' => 1]])->toArray());
+    $rows = collection('donors')->aggregate([
+        ['$match' => availableDonorFilter()],
+        ['$group' => ['_id' => '$bloodGroup', 'total' => ['$sum' => 1]]],
+    ]);
+
+    $counts = array_fill_keys(BLOOD_GROUPS, 0);
+    foreach ($rows as $row) {
+        $counts[$row->_id] = $row->total;
+    }
+    return $counts;
 }
 
-// UPDATE: the owner edits the donor profile ($set changes only these fields).
+function countAllDonors(): int
+{
+    return collection('donors')->countDocuments();
+}
+
 function updateDonor(ObjectId $userId, string $bloodGroup, string $city, string $area, ?UTCDateTime $lastDonation): void
 {
     collection('donors')->updateOne(
@@ -180,28 +193,23 @@ function updateDonor(ObjectId $userId, string $bloodGroup, string $city, string 
     );
 }
 
-// UPDATE: the owner switches availability on or off.
 function updateAvailability(ObjectId $userId, bool $available): void
 {
-    collection('donors')->updateOne(
-        ['userId' => $userId],
-        ['$set' => ['available' => $available]]
-    );
+    collection('donors')->updateOne(['userId' => $userId], ['$set' => ['available' => $available]]);
 }
 
-// DELETE: the owner deletes the donor profile. Old requests stay in the database.
+// Old requests are kept, and the dashboard shows that the donor is gone.
 function deleteDonor(ObjectId $userId): bool
 {
     return collection('donors')->deleteOne(['userId' => $userId])->getDeletedCount() === 1;
 }
 
 
-/* --------------------------- requests -------------------------- */
+// Requests
 
-// INSERT: save a blood request. requesterId and donorId are references.
 function createRequest(ObjectId $requesterId, ObjectId $donorId, string $bloodGroup, string $hospital, string $urgency): ObjectId
 {
-    $result = collection('requests')->insertOne([
+    return collection('requests')->insertOne([
         'requesterId' => $requesterId,
         'donorId'     => $donorId,
         'bloodGroup'  => $bloodGroup,
@@ -209,12 +217,9 @@ function createRequest(ObjectId $requesterId, ObjectId $donorId, string $bloodGr
         'urgency'     => $urgency,
         'status'      => 'Pending',
         'createdAt'   => new UTCDateTime(),
-    ]);
-
-    return $result->getInsertedId();
+    ])->getInsertedId();
 }
 
-// FIND: requests that I sent, newest first.
 function findSentRequests(ObjectId $requesterId): array
 {
     return collection('requests')->find(
@@ -223,7 +228,6 @@ function findSentRequests(ObjectId $requesterId): array
     )->toArray();
 }
 
-// FIND: requests that my donor profile received, newest first.
 function findReceivedRequests(ObjectId $donorId): array
 {
     return collection('requests')->find(
@@ -232,7 +236,6 @@ function findReceivedRequests(ObjectId $donorId): array
     )->toArray();
 }
 
-// FIND ONE: check if I already have a pending request with this donor.
 function hasPendingRequest(ObjectId $requesterId, ObjectId $donorId): bool
 {
     return collection('requests')->findOne([
@@ -242,32 +245,25 @@ function hasPendingRequest(ObjectId $requesterId, ObjectId $donorId): bool
     ]) !== null;
 }
 
-// FIND: get only the _id of accepted requests, so the home page can show how many there are.
 function countAcceptedRequests(): int
 {
-    return count(collection('requests')->find(
-        ['status' => 'Accepted'],
-        ['projection' => ['_id' => 1]]
-    )->toArray());
+    return collection('requests')->countDocuments(['status' => 'Accepted']);
 }
 
-// UPDATE: the donor accepts or rejects. It only works on a pending request sent to this donor.
+// The filter makes sure donors can only answer their own requests, and only once.
 function answerRequest(ObjectId $requestId, ObjectId $donorId, string $status): bool
 {
-    $result = collection('requests')->updateOne(
+    return collection('requests')->updateOne(
         ['_id' => $requestId, 'donorId' => $donorId, 'status' => 'Pending'],
         ['$set' => ['status' => $status]]
-    );
-    return $result->getModifiedCount() === 1;
+    )->getModifiedCount() === 1;
 }
 
-// DELETE: the requester cancels. It only works on their own request while it is pending.
 function cancelRequest(ObjectId $requestId, ObjectId $requesterId): bool
 {
-    $result = collection('requests')->deleteOne([
+    return collection('requests')->deleteOne([
         '_id'         => $requestId,
         'requesterId' => $requesterId,
         'status'      => 'Pending',
-    ]);
-    return $result->getDeletedCount() === 1;
+    ])->getDeletedCount() === 1;
 }

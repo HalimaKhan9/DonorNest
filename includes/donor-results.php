@@ -1,8 +1,5 @@
 <?php
-/*
- * The list of donor cards on the Find Donors page.
- * Needs: $donors, $names, $group, $myUserId, $pendingDonorIds
- */
+// Expects $donors, $names, $group, $myUserId and $pendingDonorIds from find-donors.php.
 ?>
 <h2 class="results-count">
     <?= count($donors) ?> available <?= count($donors) === 1 ? 'donor' : 'donors' ?><?php

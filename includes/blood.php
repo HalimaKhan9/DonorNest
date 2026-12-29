@@ -1,13 +1,9 @@
 <?php
-/*
- * Blood groups, places and the 90-day rule. No database code here.
- */
-
 use MongoDB\BSON\UTCDateTime;
 
 const BLOOD_GROUPS = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
 
-// Red cell compatibility. Patient's group => donor groups that can help.
+// Red cells only. Patient's group => groups they can receive, best match first.
 const COMPATIBLE_DONORS = [
     'O-'  => ['O-'],
     'O+'  => ['O+', 'O-'],
@@ -19,7 +15,6 @@ const COMPATIBLE_DONORS = [
     'AB+' => ['AB+', 'AB-', 'A+', 'A-', 'B+', 'B-', 'O+', 'O-'],
 ];
 
-// Cities and areas people can choose from.
 const PLACES = [
     'Faisalabad' => [
         'Abdullahpur', 'Batala Colony', 'D Ground', 'Ghulam Muhammad Abad', 'Gulberg',
@@ -41,7 +36,7 @@ function canDonateTo(string $donorGroup, string $patientGroup): bool
     return in_array($donorGroup, COMPATIBLE_DONORS[$patientGroup] ?? [], true);
 }
 
-// A donation on or before this date is old enough for the donor to donate again.
+// Someone whose last donation was on or before this date can donate again.
 function ninetyDaysAgo(): UTCDateTime
 {
     $today = new DateTimeImmutable(date('Y-m-d'), new DateTimeZone('UTC'));
@@ -54,7 +49,6 @@ function isResting(object $donor): bool
         && $donor->lastDonation->toDateTime() > ninetyDaysAgo()->toDateTime();
 }
 
-// The date when a resting donor can donate again.
 function restEndsOn(object $donor): string
 {
     return $donor->lastDonation->toDateTime()->modify('+' . REST_DAYS . ' days')->format('j M Y');

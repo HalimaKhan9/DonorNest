@@ -1,8 +1,8 @@
-/* DonorNest: small scripts. Every page also works without them. */
+/* Extras only: every page also works without JavaScript. */
 
 const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- Menu on phones ---------- */
+/* Menu on phones */
 const menuButton = document.querySelector('.menu-button');
 const siteNav = document.querySelector('.site-nav');
 
@@ -22,7 +22,7 @@ if (menuButton) {
     });
 }
 
-/* ---------- Toast messages and the success animation ---------- */
+/* Toast messages and the success animation */
 function fadeAway(element) {
     element.classList.add('is-leaving');
     setTimeout(() => element.remove(), 400);
@@ -38,7 +38,7 @@ document.querySelectorAll('.toast').forEach((toast) => {
 
 document.querySelectorAll('.celebrate').forEach((box) => setTimeout(() => fadeAway(box), 3600));
 
-/* ---------- Button ripple ---------- */
+/* Button ripple */
 document.addEventListener('pointerdown', (event) => {
     const button = event.target.closest('.button');
     if (!button || calmMotion) return;
@@ -52,7 +52,7 @@ document.addEventListener('pointerdown', (event) => {
     button.append(ripple);
 });
 
-/* ---------- Sections fade in and numbers count up ---------- */
+/* Sections fade in and numbers count up */
 function countUp(element) {
     const target = Number(element.dataset.countTo);
     const start = performance.now();
@@ -83,7 +83,7 @@ if (!calmMotion && 'IntersectionObserver' in window) {
     });
 }
 
-/* ---------- Areas follow the chosen city ---------- */
+/* Areas follow the chosen city */
 document.querySelectorAll('[data-city]').forEach((citySelect) => {
     const areaSelect = citySelect.form.querySelector('[data-area]');
     const firstOption = areaSelect.options[0];
@@ -105,27 +105,17 @@ document.querySelectorAll('[data-city]').forEach((citySelect) => {
     showAreas();
 });
 
-/* ---------- Compatibility checker: matching drops fill up ---------- */
-const COMPATIBLE_DONORS = {
-    'O-': ['O-'],
-    'O+': ['O+', 'O-'],
-    'A-': ['A-', 'O-'],
-    'A+': ['A+', 'A-', 'O+', 'O-'],
-    'B-': ['B-', 'O-'],
-    'B+': ['B+', 'B-', 'O+', 'O-'],
-    'AB-': ['AB-', 'A-', 'B-', 'O-'],
-    'AB+': ['AB+', 'AB-', 'A+', 'A-', 'B+', 'B-', 'O+', 'O-'],
-};
-
+/* Compatibility checker: matching drops fill up */
 document.querySelectorAll('[data-checker]').forEach((checker) => {
     const text = checker.querySelector('[data-checker-text]');
+    const compatible = JSON.parse(checker.dataset.compatible);
     const counts = checker.dataset.counts ? JSON.parse(checker.dataset.counts) : null;
 
     function showMatches() {
         const chosen = checker.querySelector('input[name="group"]:checked');
         if (!chosen) return;
 
-        const donors = COMPATIBLE_DONORS[chosen.value];
+        const donors = compatible[chosen.value];
         checker.querySelectorAll('[data-compatible-drops] .drop').forEach((drop) => {
             drop.classList.toggle('is-on', donors.includes(drop.dataset.group));
         });
@@ -144,7 +134,7 @@ document.querySelectorAll('[data-checker]').forEach((checker) => {
     showMatches();
 });
 
-/* ---------- Donor search without reloading the page ---------- */
+/* Donor search without reloading the page */
 const searchForm = document.querySelector('[data-search]');
 
 if (searchForm) {
@@ -189,7 +179,7 @@ if (searchForm) {
     searchForm.addEventListener('change', search);
 }
 
-/* ---------- Ask before deleting, cancelling or rejecting ---------- */
+/* Ask before deleting, cancelling or rejecting */
 const confirmBox = document.querySelector('.confirm');
 let formToConfirm = null;
 
@@ -209,7 +199,7 @@ confirmBox?.querySelector('[data-confirm-yes]').addEventListener('click', (event
     formToConfirm.submit();
 });
 
-/* ---------- Stop a form from being sent twice ---------- */
+/* Stop a form from being sent twice */
 document.querySelectorAll('form[method="post"]:not([data-confirm])').forEach((form) => {
     form.addEventListener('submit', (event) => {
         if (form.dataset.sending) {

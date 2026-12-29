@@ -1,22 +1,27 @@
 <?php
 /*
- * Every page loads this file first: settings, session, security and small helpers.
+ * Loaded first by every page. Starts the session and holds the shared helpers.
  */
 
 use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\UTCDateTime;
+use MongoDB\Driver\Exception\ConnectionException;
 
 error_reporting(E_ALL);
 ini_set('display_errors', PHP_SAPI === 'cli' ? '1' : '0');
 ini_set('log_errors', '1');
 date_default_timezone_set('Asia/Karachi');
 
-/* ---------- Settings ---------- */
-
 function appConfig(): array
 {
     static $config = null;
-    return $config ??= require __DIR__ . '/../config/config.php';
+
+    if ($config === null) {
+        $config = require __DIR__ . '/../config/config.php';
+        // Lets the tests use their own database
+        $config['db_name'] = getenv('DONORNEST_DB') ?: $config['db_name'];
+    }
+    return $config;
 }
 
 if (!is_file(__DIR__ . '/../config/config.php')) {
@@ -38,24 +43,22 @@ require __DIR__ . '/db-queries.php';
 require __DIR__ . '/ui.php';
 
 if (PHP_SAPI !== 'cli') {
-    /* ---------- If something breaks, show a friendly page, not the technical error ---------- */
     set_exception_handler(function (Throwable $error): void {
         error_log('DonorNest: ' . $error);
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
-        http_response_code(503);
+        $databaseDown = $error instanceof ConnectionException;
+        http_response_code($databaseDown ? 503 : 500);
         require __DIR__ . '/error-page.php';
     });
     ob_start();
 
-    /* ---------- Security headers ---------- */
     header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
     header_remove('X-Powered-By');
 
-    /* ---------- Login session ---------- */
     ini_set('session.use_strict_mode', '1');
     session_name('donornest_session');
     session_set_cookie_params([
@@ -68,9 +71,6 @@ if (PHP_SAPI !== 'cli') {
     session_start();
 }
 
-/* ---------- Links and output ---------- */
-
-// Escape text before printing it in HTML.
 function e(?string $text): string
 {
     return htmlspecialchars($text ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -81,7 +81,7 @@ function url(string $path = ''): string
     return appConfig()['base_url'] . '/' . $path;
 }
 
-// Link to a css, js or image file. The version number makes browsers load new changes.
+// The version in the link makes browsers pick up a changed file.
 function asset(string $path): string
 {
     return url('assets/' . $path) . '?v=' . @filemtime(__DIR__ . '/../assets/' . $path);
@@ -93,9 +93,7 @@ function redirect(string $path): never
     exit;
 }
 
-/* ---------- Reading input safely ---------- */
-
-// Only normal text is accepted. Arrays such as email[$ne]=1 become an empty string.
+// Arrays such as email[$ne]=1 become an empty string, so nobody can inject query operators.
 function inputText(array $source, string $key): string
 {
     $value = $source[$key] ?? '';
@@ -105,18 +103,28 @@ function inputText(array $source, string $key): string
     return trim($value);
 }
 
-// Turn a text id into an ObjectId, or null if it is not a valid id.
 function toObjectId(string $id): ?ObjectId
 {
     return preg_match('/^[a-f0-9]{24}$/i', $id) ? new ObjectId($id) : null;
+}
+
+// Returns an empty string for anything that is not one of the eight groups.
+function inputBloodGroup(array $source, string $key): string
+{
+    $group = inputText($source, $key);
+    return in_array($group, BLOOD_GROUPS, true) ? $group : '';
+}
+
+// Passwords are not trimmed, because spaces can be part of them.
+function inputPassword(string $key): string
+{
+    return is_string($_POST[$key] ?? null) ? $_POST[$key] : '';
 }
 
 function isPost(): bool
 {
     return ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 }
-
-/* ---------- CSRF protection: every form sends a secret token ---------- */
 
 function csrfToken(): string
 {
@@ -136,8 +144,6 @@ function checkCsrf(): void
     }
 }
 
-/* ---------- Short messages shown on the next page ---------- */
-
 function flash(string $type, string $message): void
 {
     $_SESSION['flash'][] = ['type' => $type, 'message' => $message];
@@ -149,8 +155,6 @@ function takeFlashes(): array
     unset($_SESSION['flash']);
     return $messages;
 }
-
-/* ---------- Logged-in user ---------- */
 
 function currentUserId(): ?ObjectId
 {
@@ -165,7 +169,7 @@ function logInUser(ObjectId $userId, string $name): void
     unset($_SESSION['csrf']);
 }
 
-// Send visitors to the login page, then bring them back afterwards.
+// Visitors go to the login page first and return to $returnTo afterwards.
 function requireLogin(string $returnTo): ObjectId
 {
     $userId = currentUserId();
@@ -186,9 +190,7 @@ function goToReturnPage(): never
     redirect($page);
 }
 
-/* ---------- Dates and names ---------- */
-
-// "2026-05-01" becomes a MongoDB date. Returns null if the date is not real.
+// Returns null for dates that do not exist, such as 2026-02-31.
 function dateFromInput(string $text): ?UTCDateTime
 {
     $date = DateTimeImmutable::createFromFormat('!Y-m-d', $text, new DateTimeZone('UTC'));

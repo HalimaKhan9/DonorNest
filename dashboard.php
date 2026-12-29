@@ -4,7 +4,6 @@ require __DIR__ . '/includes/init.php';
 $myUserId = requireLogin('dashboard.php');
 $myDonor = findDonorByUser($myUserId);
 
-/* ---------- Buttons on this page ---------- */
 if (isPost()) {
     checkCsrf();
     $action = inputText($_POST, 'action');
@@ -45,7 +44,6 @@ if (isPost()) {
     redirect('dashboard.php');
 }
 
-/* ---------- Data for the page ---------- */
 $sent = findSentRequests($myUserId);
 $received = $myDonor !== null ? findReceivedRequests($myDonor->_id) : [];
 
@@ -54,12 +52,12 @@ $waitingFirst = fn(object $request): int => $request->status !== 'Pending' ? 2 :
 usort($sent, fn($a, $b) => $waitingFirst($a) <=> $waitingFirst($b));
 usort($received, fn($a, $b) => $waitingFirst($a) <=> $waitingFirst($b));
 
-// Follow the references: request -> donor -> user
 $sentDonors = findDonorsByIds(array_map(fn($request) => $request->donorId, $sent));
 $names = findUserNames(array_merge(
     array_values(array_map(fn($donor) => $donor->userId, $sentDonors)),
     array_map(fn($request) => $request->requesterId, $received)
 ));
+$phones = findSharedPhones($myUserId);
 $waiting = count(array_filter($received, fn($request) => $request->status === 'Pending'));
 
 $requestFacts = function (object $request): void { ?>
@@ -165,8 +163,7 @@ require __DIR__ . '/includes/header.php';
             <?php foreach ($sent as $request): ?>
                 <?php
                 $donor = $sentDonors[(string) $request->donorId] ?? null;
-                // The phone number is loaded only for my own accepted request
-                $phone = $request->status === 'Accepted' ? findDonorPhone($request->_id, $myUserId) : null;
+                $phone = $request->status === 'Accepted' && $donor !== null ? ($phones[(string) $donor->userId] ?? null) : null;
                 ?>
                 <article class="<?= $cardClass($request) ?>">
                     <?php if ($request->urgency === 'Urgent' && $request->status === 'Pending') { echo heartbeatLine(); } ?>

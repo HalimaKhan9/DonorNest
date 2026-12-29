@@ -15,7 +15,7 @@ if (isPost()) {
     $email = strtolower(inputText($_POST, 'email'));
     $phone = inputText($_POST, 'phone');
     $phoneDigits = preg_replace('/[\s-]/', '', $phone);
-    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $password = inputPassword('password');
 
     if (!preg_match("/^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,59}$/u", $name)) {
         $errors['name'] = 'Enter your name using 2 to 60 letters.';
@@ -38,8 +38,8 @@ if (isPost()) {
         try {
             $userId = createUser($name, $email, password_hash($password, PASSWORD_DEFAULT), $phone);
         } catch (MongoDB\Driver\Exception\BulkWriteException $error) {
-            // 11000 means the unique index on email found a duplicate
-            if ($error->getCode() !== 11000) {
+            // Two people can submit the same email at the same moment
+            if (!isDuplicateKey($error)) {
                 throw $error;
             }
             $errors['email'] = 'This email already has an account. Log in instead.';

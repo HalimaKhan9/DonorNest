@@ -1,16 +1,10 @@
 <?php
 require __DIR__ . '/includes/init.php';
 
-// Live numbers from the database
-$availableDonors = searchDonors(BLOOD_GROUPS);
+$perGroup = countAvailableByGroup();
+$availableCount = array_sum($perGroup);
 $donorCount = countAllDonors();
 $acceptedCount = countAcceptedRequests();
-
-// How many available donors there are in each blood group
-$perGroup = array_fill_keys(BLOOD_GROUPS, 0);
-foreach ($availableDonors as $donor) {
-    $perGroup[$donor->bloodGroup]++;
-}
 
 $pageTitle = 'Find a blood donor near campus';
 require __DIR__ . '/includes/header.php';
@@ -30,7 +24,7 @@ require __DIR__ . '/includes/header.php';
     </div>
 </section>
 
-<section class="checker" id="checker" data-checker data-counts="<?= e(json_encode($perGroup)) ?>" data-find-url="<?= url('find-donors.php') ?>">
+<section class="checker" id="checker" data-checker data-compatible="<?= e(json_encode(COMPATIBLE_DONORS)) ?>" data-counts="<?= e(json_encode($perGroup)) ?>" data-find-url="<?= url('find-donors.php') ?>">
     <div class="wrap">
         <div class="section-head reveal">
             <h2>Who can give to whom?</h2>
@@ -83,7 +77,7 @@ require __DIR__ . '/includes/header.php';
     <div class="wrap">
         <h2 class="reveal">On DonorNest right now</h2>
         <dl class="number-list">
-            <div class="reveal"><dd data-count-to="<?= count($availableDonors) ?>"><?= count($availableDonors) ?></dd><dt>donors available now</dt></div>
+            <div class="reveal"><dd data-count-to="<?= $availableCount ?>"><?= $availableCount ?></dd><dt>donors available now</dt></div>
             <div class="reveal"><dd data-count-to="<?= $donorCount ?>"><?= $donorCount ?></dd><dt>donors registered</dt></div>
             <div class="reveal"><dd data-count-to="<?= $acceptedCount ?>"><?= $acceptedCount ?></dd><dt>requests accepted</dt></div>
         </dl>

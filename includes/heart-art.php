@@ -1,4 +1,4 @@
-<?php /* The DonorNest drawing: drops fall into the vena cava and the heart fills with blood, then it beats. Original artwork, animated in style.css. */ ?>
+<?php /* Drops fall into the vein, the heart fills up and starts to beat. The animation is in style.css. */ ?>
 <svg class="heart-art" viewBox="0 0 480 430" aria-hidden="true">
 <defs>
 <clipPath id="blood-level"><path class="heart-level" d="M-240 0q60-16 120 0t120 0 120 0 120 0 120 0 120 0 120 0 120 0V470H-240Z"/></clipPath>

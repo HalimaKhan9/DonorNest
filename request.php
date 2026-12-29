@@ -1,12 +1,8 @@
 <?php
-/* The form for sending a blood request to one donor. */
 require __DIR__ . '/includes/init.php';
 
 $donorIdText = inputText(isPost() ? $_POST : $_GET, 'donor');
-$group = inputText(isPost() ? $_POST : $_GET, 'group');
-if (!in_array($group, BLOOD_GROUPS, true)) {
-    $group = '';
-}
+$group = inputBloodGroup(isPost() ? $_POST : $_GET, 'group');
 
 $donorId = toObjectId($donorIdText);
 $returnTo = $donorId === null ? 'find-donors.php'
@@ -17,7 +13,6 @@ if (isPost()) {
     checkCsrf();
 }
 
-// Check that this donor can really be asked
 $donor = $donorId !== null ? findDonorById($donorId) : null;
 $problem = null;
 if ($donor === null) {
