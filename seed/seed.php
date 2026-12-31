@@ -35,29 +35,29 @@ createIndexes();
 $passwordHash = password_hash('Demo@1234', PASSWORD_DEFAULT);
 $day = fn(int $offset) => dateFromInput(today()->modify("$offset days")->format('Y-m-d'));
 
-// name, email, blood group, gender, area, days since last donation (null = never), available
+// name, email, blood group, gender, city, area, days since last donation (null = never), available
 $people = [
-    ['Bilal Akram',   'donor@example.com',   'O-',  'Male',   'University Campus',    200,  true],
-    ['Ahmed Raza',    'ahmed@example.com',   'O-',  'Male',   'Madina Town',          null, true],
-    ['Ayesha Siddiq', 'ayesha@example.com',  'O+',  'Female', 'Peoples Colony',       130,  true],
-    ['Usman Tariq',   'usman@example.com',   'O+',  'Male',   'D Ground',             null, true],
-    ['Fatima Noor',   'fatima@example.com',  'A-',  'Female', 'Jinnah Colony',        150,  true],
-    ['Hamza Iqbal',   'hamza@example.com',   'A+',  'Male',   'Susan Road',           95,   true],
-    ['Hira Aslam',    'hira@example.com',    'A+',  'Female', 'Kohinoor City',        null, true],
-    ['Imran Saeed',   'imran@example.com',   'B-',  'Male',   'Ghulam Muhammad Abad', 300,  true],
-    ['Kiran Shahid',  'kiran@example.com',   'B+',  'Female', 'Samanabad',            null, true],
-    ['Nadia Yousaf',  'nadia@example.com',   'B+',  'Female', 'University Campus',    180,  true],
-    ['Omar Farooq',   'omar@example.com',    'AB-', 'Male',   'Batala Colony',        null, true],
-    ['Rabia Khalid',  'rabia@example.com',   'AB+', 'Female', 'Gulberg',              125,  true],
-    ['Saad Mehmood',  'saad@example.com',    'AB+', 'Male',   'Millat Town',          null, true],
-    ['Zain Abbas',    'zain@example.com',    'O+',  'Male',   'Satiana Road',         30,   true],
-    ['Maryam Javed',  'maryam@example.com',  'A+',  'Female', 'Abdullahpur',          null, false],
+    ['Bilal Akram',   'donor@example.com',   'O-',  'Male',   'Faisalabad', 'University Campus',    200,  true],
+    ['Ahmed Raza',    'ahmed@example.com',   'O-',  'Male',   'Lahore',     'Johar Town',           null, true],
+    ['Ayesha Siddiq', 'ayesha@example.com',  'O+',  'Female', 'Islamabad',  'F-8',                  130,  true],
+    ['Usman Tariq',   'usman@example.com',   'O+',  'Male',   'Faisalabad', 'D Ground',             null, true],
+    ['Fatima Noor',   'fatima@example.com',  'A-',  'Female', 'Lahore',     'Model Town',           150,  true],
+    ['Hamza Iqbal',   'hamza@example.com',   'A+',  'Male',   'Islamabad',  'H-12',                 95,   true],
+    ['Hira Aslam',    'hira@example.com',    'A+',  'Female', 'Lahore',     'Garden Town',          null, true],
+    ['Imran Saeed',   'imran@example.com',   'B-',  'Male',   'Faisalabad', 'Ghulam Muhammad Abad', 300,  true],
+    ['Kiran Shahid',  'kiran@example.com',   'B+',  'Female', 'Faisalabad', 'Samanabad',            null, true],
+    ['Nadia Yousaf',  'nadia@example.com',   'B+',  'Female', 'Lahore',     'Gulberg',              180,  true],
+    ['Omar Farooq',   'omar@example.com',    'AB-', 'Male',   'Islamabad',  'G-10',                 null, true],
+    ['Rabia Khalid',  'rabia@example.com',   'AB+', 'Female', 'Islamabad',  'I-8',                  125,  true],
+    ['Saad Mehmood',  'saad@example.com',    'AB+', 'Male',   'Lahore',     'Defence',              null, true],
+    ['Zain Abbas',    'zain@example.com',    'O+',  'Male',   'Faisalabad', 'Satiana Road',         30,   true],
+    ['Maryam Javed',  'maryam@example.com',  'A+',  'Female', 'Islamabad',  'Blue Area',            null, false],
 ];
 
 $donors = [];
-foreach ($people as $index => [$name, $email, $group, $gender, $area, $days, $available]) {
+foreach ($people as $index => [$name, $email, $group, $gender, $city, $area, $days, $available]) {
     $userId = createUser($name, $email, $passwordHash, sprintf('0300-%07d', $index + 1));
-    $donors[$name] = createDonor($userId, $group, $gender, 'Faisalabad', $area, $days === null ? null : $day(-$days), $available);
+    $donors[$name] = createDonor($userId, $group, $gender, $city, $area, $days === null ? null : $day(-$days), $available);
 }
 
 $sana = createUser('Sana Riaz', 'requester@example.com', $passwordHash, '0300-0000099');

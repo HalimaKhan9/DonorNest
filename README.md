@@ -1,12 +1,10 @@
 <div align="center">
 
-<img src="assets/images/logo.svg" alt="DonorNest logo" width="80">
-
 # DonorNest
 
 **Where donors are always close.**
 
-A blood donor finder for campus communities, built with PHP and MongoDB.
+Find a compatible blood donor nearby and send a request. Built with PHP and MongoDB.
 
 ![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
@@ -113,7 +111,7 @@ To use another folder name, update `base_url` in `config/config.php` and the `Er
 
 ### Demo accounts
 
-Both accounts use the password `Demo@1234`. All sample names and phone numbers are fake.
+Both accounts use the password `Demo@1234`. Every donor in the sample data is made up, including names and phone numbers.
 
 | Email | Role |
 |---|---|
@@ -177,55 +175,19 @@ erDiagram
 ## Design choices
 
 - **The rest period is a query, not a scheduled job.** The search compares `lastDonation` with today, so donors come back on the right day without anything running in the background.
-- **Expired is never saved.** It is worked out from `neededBy` whenever a pending request is shown or answered, so it cannot be out of date.
 - **The patient's own group is listed first.** O- donors can help everyone, so they appear last and are kept for patients who can only receive O-.
-- **One query reads phone numbers.** `findSharedPhones()` only returns donors with an accepted request from the person who is logged in.
-
-## Blood compatibility
-
-Donor search uses these red cell rules.
-
-| Patient | Compatible donors |
-|:---:|---|
-| O- | O- |
-| O+ | O+, O- |
-| A- | A-, O- |
-| A+ | A+, A-, O+, O- |
-| B- | B-, O- |
-| B+ | B+, B-, O+, O- |
-| AB- | AB-, A-, B-, O- |
-| AB+ | All groups |
 
 ## Security
 
-- Passwords are hashed with `password_hash()`
-- Five failed logins block that email and IP address for 15 minutes
-- Forms are protected by CSRF tokens, and session cookies are `httpOnly` and `sameSite`
-- Input is validated on the server and output is escaped
-- Queries accept only text values, which prevents operator injection
-- Ownership is checked on the server for every change
-- Private folders are blocked from the browser
-
-## Project structure
-
-```
-donornest/
-├── assets/      Stylesheet, script, images and fonts
-├── config/      Configuration (config.php is not committed)
-├── docs/        Screenshots
-├── includes/    Database queries, helpers and shared layout
-├── seed/        Sample data script
-├── tests/       PHPUnit tests
-└── *.php        Application pages
-```
-
-## Ideas for later
-
-- Email or SMS alerts for new requests
-- Email and phone verification
-- Password reset by email
-- Map view with distance search
-- Admin panel for reviewing donor profiles
+- **Passwords:** hashed with `password_hash()`, never stored as text
+- **Brute force:** five failed logins block that email and IP address for 15 minutes
+- **NoSQL injection:** only plain text input reaches a query, so operators like `$ne` are dropped
+- **XSS:** output is escaped, backed by a Content Security Policy
+- **CSRF:** every form that changes data carries a token
+- **Sessions:** `HttpOnly` and `SameSite` cookies, with a new session id after login
+- **Access control:** ownership is checked on the server for every change
+- **Private data:** a phone number is only loaded for someone whose request was accepted
+- **Server:** config, code and test folders are blocked from the browser
 
 ## Credits
 

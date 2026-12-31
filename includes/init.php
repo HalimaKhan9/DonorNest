@@ -203,7 +203,7 @@ function showDate(UTCDateTime $date): string
     return $date->toDateTime()->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('j M Y');
 }
 
-// "Demo Donor" becomes "Demo D." so full names are not public in the search.
+// "Ayesha Siddiq" becomes "Ayesha S." so full names are not public in the search.
 function shortName(string $name): string
 {
     $parts = preg_split('/\s+/', $name);

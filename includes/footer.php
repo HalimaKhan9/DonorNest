@@ -12,7 +12,10 @@
             <a href="<?= url('about.php') ?>">About</a>
             <a href="<?= url('dashboard.php') ?>">Dashboard</a>
         </nav>
-        <p class="footer-notice"><?= HOSPITAL_NOTICE ?> In an emergency, call 1122 first.</p>
+        <div class="footer-notice">
+            <p><?= HOSPITAL_NOTICE ?> In an emergency, call 1122 first.</p>
+            <p class="footer-sample">Donors listed here are sample profiles, not real people.</p>
+        </div>
     </div>
 </footer>
 
