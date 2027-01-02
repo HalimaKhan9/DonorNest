@@ -13,24 +13,21 @@ if (!in_array($area, $knownAreas, true)) {
     $area = '';
 }
 
-$allowedGroups = $group !== '' ? COMPATIBLE_DONORS[$group] : BLOOD_GROUPS;
-$donors = searchDonors($allowedGroups, $city, $area);
-$total = count($donors) < SEARCH_LIMIT ? count($donors) : countSearchResults($allowedGroups, $city, $area);
-
-$names = findUserNames(array_map(fn($donor) => $donor->userId, $donors));
-
 $myUserId = currentUserId();
-$pendingDonorIds = [];
-if ($myUserId !== null) {
-    foreach (findSentRequests($myUserId) as $request) {
-        if (requestStatus($request) === 'Pending') {
-            $pendingDonorIds[] = (string) $request->donorId;
-        }
-    }
+$isPartial = isset($_GET['partial']);
+if ($isPartial) {
+    // Frees the session, so a quick second search does not wait for this one
+    session_write_close();
 }
 
+$allowedGroups = $group !== '' ? COMPATIBLE_DONORS[$group] : [];
+$donors = searchDonors($allowedGroups, $city, $area);
+$total = count($donors) < SEARCH_LIMIT ? count($donors) : countSearchResults($allowedGroups, $city, $area);
+$names = findUserNames(array_map(fn($donor) => $donor->userId, $donors));
+$pendingDonorIds = $myUserId !== null ? findPendingDonorIds($myUserId) : [];
+
 // main.js asks for the cards only, without the rest of the page
-if (isset($_GET['partial'])) {
+if ($isPartial) {
     require __DIR__ . '/includes/donor-results.php';
     exit;
 }

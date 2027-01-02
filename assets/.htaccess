@@ -1,0 +1,10 @@
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options nosniff
+    # Safe to keep for a year, because asset() adds a version to the links
+    Header set Cache-Control "public, max-age=31536000, immutable"
+</IfModule>
+
+# Only static files are compressed. Compressing pages that hold a CSRF token can leak it.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/css text/javascript application/javascript image/svg+xml
+</IfModule>

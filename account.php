@@ -13,7 +13,7 @@ if (isPost()) {
     $action = inputText($_POST, 'action');
 
     if ($action === 'details') {
-        $name = preg_replace('/\s+/u', ' ', inputText($_POST, 'name'));
+        $name = inputLine($_POST, 'name');
         $phone = inputText($_POST, 'phone');
         $formattedPhone = formatPhone($phone);
 
@@ -30,16 +30,20 @@ if (isPost()) {
     } elseif ($action === 'password') {
         $newPassword = inputPassword('newPassword');
 
-        if (!password_verify(inputPassword('currentPassword'), $user->passwordHash)) {
+        if (tooManyAttempts('password', (string) $myUserId, MAX_PASSWORD_ATTEMPTS)) {
+            $errors['currentPassword'] = WAIT_ERROR;
+        } elseif (!passwordMatches(inputPassword('currentPassword'), $user)) {
             $errors['currentPassword'] = 'This is not your current password.';
+        } else {
+            clearAttempts('password', (string) $myUserId);
         }
         $errors['newPassword'] = passwordError($newPassword);
         $errors = array_filter($errors);
 
         if ($errors === []) {
-            updatePassword($myUserId, password_hash($newPassword, PASSWORD_DEFAULT));
-            session_regenerate_id(true);
-            flash('success', 'Your password is changed.');
+            $sessionVersion = updatePassword($myUserId, hashPassword($newPassword));
+            logInUser($myUserId, $user->name, $sessionVersion);
+            flash('success', 'Your password is changed. Other devices are logged out.');
             redirect('account.php');
         }
     }

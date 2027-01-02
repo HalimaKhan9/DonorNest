@@ -11,7 +11,7 @@ $name = $email = $phone = '';
 if (isPost()) {
     checkCsrf();
 
-    $name = preg_replace('/\s+/u', ' ', inputText($_POST, 'name'));
+    $name = inputLine($_POST, 'name');
     $email = strtolower(inputText($_POST, 'email'));
     $phone = inputText($_POST, 'phone');
     $formattedPhone = formatPhone($phone);
@@ -25,26 +25,19 @@ if (isPost()) {
     $errors['password'] = passwordError($password);
     $errors = array_filter($errors);
 
-    if ($errors === [] && findUserByEmail($email) !== null) {
-        $errors['email'] = 'This email already has an account. Log in instead.';
+    if ($errors === [] && tooManyAttempts('register', visitorNetwork(), MAX_ACCOUNTS_PER_NETWORK)) {
+        $errors['form'] = WAIT_ERROR;
     }
 
     if ($errors === []) {
-        try {
-            $userId = createUser($name, $email, password_hash($password, PASSWORD_DEFAULT), $formattedPhone);
-        } catch (MongoDB\Driver\Exception\BulkWriteException $error) {
-            // Two people can submit the same email at the same moment
-            if (!isDuplicateKey($error)) {
-                throw $error;
-            }
-            $errors['email'] = 'This email already has an account. Log in instead.';
+        $userId = createUser($name, $email, hashPassword($password), $formattedPhone);
+
+        if ($userId !== null) {
+            logInUser($userId, $name);
+            flash('success', 'Welcome to DonorNest, ' . $name . '.');
+            goToReturnPage();
         }
-    }
-
-    if ($errors === []) {
-        logInUser($userId, $name);
-        flash('success', 'Welcome to DonorNest, ' . $name . '.');
-        goToReturnPage();
+        $errors['email'] = 'This email already has an account. Log in instead.';
     }
 }
 
@@ -57,6 +50,9 @@ require __DIR__ . '/includes/header.php';
     <div class="form-panel">
         <h1>Create your account</h1>
         <p class="form-intro">Use one account to ask for blood and to donate it.</p>
+        <?php if (isset($errors['form'])): ?>
+            <p class="form-error" role="alert"><?= e($errors['form']) ?></p>
+        <?php endif; ?>
         <form method="post">
             <?= csrfField() ?>
             <div class="field">

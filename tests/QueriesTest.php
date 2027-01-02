@@ -1,7 +1,6 @@
 <?php
 
 use MongoDB\BSON\ObjectId;
-use MongoDB\Driver\Exception\BulkWriteException;
 use PHPUnit\Framework\TestCase;
 
 final class QueriesTest extends TestCase
@@ -17,7 +16,7 @@ final class QueriesTest extends TestCase
 
     protected function setUp(): void
     {
-        foreach (['users', 'donors', 'requests', 'loginAttempts'] as $name) {
+        foreach (['users', 'donors', 'requests', 'attempts'] as $name) {
             collection($name)->deleteMany([]);
         }
         $this->requester = createUser('Sana Riaz', 'sana@example.com', 'hash', '0300-0000001');
@@ -25,7 +24,7 @@ final class QueriesTest extends TestCase
         $this->donor = createDonor($this->donorUser, 'O-', 'Male', 'Lahore', 'Gulberg', null);
     }
 
-    private function request(int $neededInDays = 1): ObjectId
+    private function request(int $neededInDays = 1): ?ObjectId
     {
         return createRequest($this->requester, $this->donor, 'A+', 1, 'City Care Hospital', day($neededInDays), 'Normal');
     }
@@ -71,15 +70,8 @@ final class QueriesTest extends TestCase
 
     public function testEmailAndDonorProfileAreUnique(): void
     {
-        try {
-            createUser('Someone Else', 'sana@example.com', 'hash', '0300-0000003');
-            $this->fail('The same email was saved twice.');
-        } catch (BulkWriteException $error) {
-            $this->assertTrue(isDuplicateKey($error));
-        }
-
-        $this->expectException(BulkWriteException::class);
-        createDonor($this->donorUser, 'A+', 'Male', 'Lahore', 'Gulberg', null);
+        $this->assertNull(createUser('Someone Else', 'sana@example.com', 'hash', '0300-0000003'));
+        $this->assertNull(createDonor($this->donorUser, 'A+', 'Male', 'Lahore', 'Gulberg', null));
     }
 
     public function testPhoneIsSharedOnlyWhileARequestIsAccepted(): void
@@ -132,16 +124,83 @@ final class QueriesTest extends TestCase
         $this->assertTrue(cancelRequest($request, $this->requester));
     }
 
+    public function testSearchWithoutAGroupShowsTheNewestDonors(): void
+    {
+        $newest = createDonor(new ObjectId(), 'B+', 'Male', 'Lahore', 'Gulberg', null);
+        collection('donors')->updateOne(['_id' => $newest], ['$set' => ['createdAt' => day(1)]]);
+
+        $found = searchDonors([]);
+        $this->assertCount(2, $found);
+        $this->assertEquals($newest, $found[0]->_id);
+        $this->assertSame(2, countSearchResults([]));
+    }
+
+    public function testPhoneIsHiddenAgainAWeekAfterTheDate(): void
+    {
+        $request = $this->request();
+        answerRequest($request, $this->donor, 'Accepted');
+
+        foreach ([-PHONE_DAYS => 1, -PHONE_DAYS - 1 => 0] as $neededBy => $phones) {
+            collection('requests')->updateOne(['_id' => $request], ['$set' => ['neededBy' => day($neededBy)]]);
+            $this->assertCount($phones, findSharedPhones($this->requester));
+            $this->assertSame($phones === 1, sharesPhone(collection('requests')->findOne(['_id' => $request])));
+        }
+    }
+
+    public function testASecondPendingRequestIsRefused(): void
+    {
+        $first = $this->request();
+        $this->assertNull($this->request());
+        $this->assertSame(1, countOpenRequests($this->requester));
+        $this->assertSame([(string) $this->donor], findPendingDonorIds($this->requester));
+
+        answerRequest($first, $this->donor, 'Rejected');
+        $this->assertNotNull($this->request());
+    }
+
+    public function testANewRequestReplacesAnExpiredOne(): void
+    {
+        $this->request(-1);
+        $this->assertNotNull($this->request());
+        $this->assertCount(1, findSentRequests($this->requester));
+    }
+
+    public function testPasswordChangeRaisesTheSessionVersion(): void
+    {
+        $this->assertSame(1, updatePassword($this->requester, 'new hash'));
+        $this->assertSame(2, updatePassword($this->requester, 'newer hash'));
+        $this->assertSame(2, findUserById($this->requester)->sessionVersion);
+        $this->assertSame('newer hash', findAccount($this->requester)->passwordHash);
+    }
+
     public function testLoginIsBlockedAfterFiveFailures(): void
     {
-        for ($i = 0; $i < MAX_LOGIN_ATTEMPTS; $i++) {
-            $this->assertFalse(tooManyLogins('sana@example.com'));
-            addFailedLogin('sana@example.com');
+        for ($i = 0; $i < MAX_PASSWORD_ATTEMPTS; $i++) {
+            $this->assertFalse(tooManyLogins('sana@example.com', 'home'));
         }
-        $this->assertTrue(tooManyLogins('sana@example.com'));
-        $this->assertFalse(tooManyLogins('bilal@example.com'));
+        $this->assertTrue(tooManyLogins('sana@example.com', 'home'));
+        $this->assertFalse(tooManyLogins('sana@example.com', 'office'));
+        $this->assertFalse(tooManyLogins('bilal@example.com', 'home'));
 
-        clearFailedLogins('sana@example.com');
-        $this->assertFalse(tooManyLogins('sana@example.com'));
+        clearLogins('sana@example.com', 'home');
+        $this->assertFalse(tooManyLogins('sana@example.com', 'home'));
+    }
+
+    public function testOneNetworkCannotTryManyAccounts(): void
+    {
+        for ($i = 0; $i < MAX_LOGINS_PER_NETWORK; $i++) {
+            $this->assertFalse(tooManyLogins("user$i@example.com", 'home'));
+        }
+        $this->assertTrue(tooManyLogins('another@example.com', 'home'));
+        $this->assertFalse(tooManyLogins('another@example.com', 'office'));
+    }
+
+    public function testAttemptsStartAgainAfterTheWait(): void
+    {
+        tooManyAttempts('register', 'home', 1);
+        $this->assertTrue(tooManyAttempts('register', 'home', 1));
+
+        collection('attempts')->updateMany([], ['$set' => ['expiresAt' => day(-1)]]);
+        $this->assertFalse(tooManyAttempts('register', 'home', 1));
     }
 }

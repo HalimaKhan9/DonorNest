@@ -4,8 +4,11 @@ require __DIR__ . '/includes/init.php';
 $myUserId = requireLogin('become-donor.php');
 $donor = findDonorByUser($myUserId);
 
-if (isPost() && inputText($_POST, 'action') === 'delete') {
+if (isPost()) {
     checkCsrf();
+}
+
+if (inputText($_POST, 'action') === 'delete') {
     if (deleteDonor($myUserId)) {
         flash('success', 'Your donor profile is deleted.');
     } else {
@@ -22,8 +25,6 @@ $area = $donor->area ?? '';
 $lastDonation = isset($donor->lastDonation) ? $donor->lastDonation->toDateTime()->format('Y-m-d') : '';
 
 if (isPost()) {
-    checkCsrf();
-
     $bloodGroup = inputBloodGroup($_POST, 'bloodGroup');
     $gender = inputText($_POST, 'gender');
     $city = inputText($_POST, 'city');
@@ -51,14 +52,7 @@ if (isPost()) {
 
     if ($errors === []) {
         if ($donor === null) {
-            try {
-                createDonor($myUserId, $bloodGroup, $gender, $city, $area, $donationDate);
-            } catch (MongoDB\Driver\Exception\BulkWriteException $error) {
-                // The form was sent twice, so the profile is already there
-                if (!isDuplicateKey($error)) {
-                    throw $error;
-                }
-            }
+            createDonor($myUserId, $bloodGroup, $gender, $city, $area, $donationDate);
             flash('success', 'You are now a donor. Thank you.');
         } else {
             updateDonor($myUserId, $bloodGroup, $gender, $city, $area, $donationDate);

@@ -36,7 +36,34 @@ final class InputTest extends TestCase
         $this->assertNotNull(nameError('<script>'));
         $this->assertNotNull(passwordError('short'));
         $this->assertNotNull(passwordError(str_repeat('a', 73)));
+        $this->assertNotNull(passwordError("nul\0byte inside"));
         $this->assertNull(passwordError('long enough'));
+    }
+
+    public function testUnknownUsersNeverMatchAPassword(): void
+    {
+        $user = (object) ['passwordHash' => hashPassword('Demo@1234')];
+        $this->assertTrue(passwordMatches('Demo@1234', $user));
+        $this->assertFalse(passwordMatches('wrong', $user));
+        $this->assertFalse(passwordMatches('Demo@1234', null));
+        $this->assertFalse(password_needs_rehash(UNKNOWN_USER_HASH, PASSWORD_BCRYPT, ['cost' => PASSWORD_COST]));
+    }
+
+    public function testIpv6AddressesAreGroupedByNetwork(): void
+    {
+        $_SERVER['REMOTE_ADDR'] = '2001:db8:1:2::1';
+        $network = visitorNetwork();
+        $_SERVER['REMOTE_ADDR'] = '2001:db8:1:2:ffff::9';
+        $this->assertSame($network, visitorNetwork());
+
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.5';
+        $this->assertSame('203.0.113.5', visitorNetwork());
+        unset($_SERVER['REMOTE_ADDR']);
+    }
+
+    public function testLineBreaksAreRemovedFromOneLineFields(): void
+    {
+        $this->assertSame('City Care Hospital', inputLine(['hospital' => " City\r\n Care   Hospital "], 'hospital'));
     }
 
     public function testShortNameHidesTheSurname(): void

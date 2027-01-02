@@ -22,7 +22,7 @@ if ($option === '--indexes') {
 }
 
 if ($option === '--reset') {
-    foreach (['users', 'donors', 'requests', 'loginAttempts'] as $name) {
+    foreach (['users', 'donors', 'requests', 'attempts'] as $name) {
         collection($name)->drop();
     }
 } elseif (collection('users')->countDocuments() > 0) {
@@ -32,7 +32,7 @@ if ($option === '--reset') {
 
 createIndexes();
 
-$passwordHash = password_hash('Demo@1234', PASSWORD_DEFAULT);
+$passwordHash = hashPassword('Demo@1234');
 $day = fn(int $offset) => dateFromInput(today()->modify("$offset days")->format('Y-m-d'));
 
 // name, email, blood group, gender, city, area, days since last donation (null = never), available
@@ -64,7 +64,6 @@ $sana = createUser('Sana Riaz', 'requester@example.com', $passwordHash, '0300-00
 $ali = createUser('Ali Hassan', 'ali@example.com', $passwordHash, '0300-0000098');
 
 createRequest($sana, $donors['Bilal Akram'], 'A+', 2, 'City Care Hospital', $day(1), 'Urgent', 'Surgery is at 10 am. Ward 4, second floor.');
-createRequest($ali, $donors['Bilal Akram'], 'O-', 1, 'Green Valley Hospital', $day(6), 'Normal');
 createRequest($sana, $donors['Kiran Shahid'], 'B+', 1, 'Hope Teaching Hospital', $day(4), 'Normal');
 createRequest($sana, $donors['Nadia Yousaf'], 'B+', 1, 'Hope Teaching Hospital', $day(-3), 'Normal');
 
@@ -73,6 +72,7 @@ answerRequest($accepted, $donors['Ayesha Siddiq'], 'Accepted');
 
 $accepted = createRequest($ali, $donors['Bilal Akram'], 'AB+', 1, 'Hope Teaching Hospital', $day(3), 'Normal');
 answerRequest($accepted, $donors['Bilal Akram'], 'Accepted');
+createRequest($ali, $donors['Bilal Akram'], 'O-', 1, 'Green Valley Hospital', $day(6), 'Normal');
 
 $rejected = createRequest($sana, $donors['Hamza Iqbal'], 'A+', 1, 'Green Valley Hospital', $day(2), 'Normal');
 answerRequest($rejected, $donors['Hamza Iqbal'], 'Rejected');

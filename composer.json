@@ -1,6 +1,6 @@
 {
     "name": "donornest/donornest",
-    "description": "DonorNest, a campus blood donor finder built with PHP and MongoDB",
+    "description": "DonorNest, a blood donor finder built with PHP and MongoDB",
     "type": "project",
     "license": "MIT",
     "require": {

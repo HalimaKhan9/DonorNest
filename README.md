@@ -130,7 +130,7 @@ The tests use a separate database called `donornest_test`, so your own data is n
 
 ## Database design
 
-The main collections are linked by ObjectId references. A fourth one, `loginAttempts`, only holds failed logins for 15 minutes. All queries are in [`includes/db-queries.php`](includes/db-queries.php).
+The main collections are linked by ObjectId references. A fourth one, `attempts`, only counts logins, password checks and registrations for 15 minutes. All queries are in [`includes/db-queries.php`](includes/db-queries.php).
 
 ```mermaid
 erDiagram
@@ -143,6 +143,7 @@ erDiagram
         string email "unique index"
         string passwordHash
         string phone
+        int sessionVersion "after a password change"
         date createdAt
     }
     donors {
@@ -179,15 +180,22 @@ erDiagram
 
 ## Security
 
-- **Passwords:** hashed with `password_hash()`, never stored as text
-- **Brute force:** five failed logins block that email and IP address for 15 minutes
+- **Passwords:** hashed with bcrypt, never stored as text
+- **Brute force:** five failed logins block that email on that network for 15 minutes, and 30 failures on any accounts block the whole network
+- **Race conditions:** attempts are counted before they are checked and unique indexes stop duplicates, so parallel requests do not get around a limit
+- **Email discovery:** login takes the same time and shows the same message whether or not an email is registered
+- **Spam:** limits on new accounts per network, open requests per person and pending requests per donor
 - **NoSQL injection:** only plain text input reaches a query, so operators like `$ne` are dropped
 - **XSS:** output is escaped, backed by a Content Security Policy
 - **CSRF:** every form that changes data carries a token
-- **Sessions:** `HttpOnly` and `SameSite` cookies, with a new session id after login
+- **Sessions:** `HttpOnly` and `SameSite` cookies, a new session id after login, a two hour idle limit, and a password change logs out every other device
 - **Access control:** ownership is checked on the server for every change
-- **Private data:** a phone number is only loaded for someone whose request was accepted
+- **Private data:** a phone number is only loaded for someone whose request was accepted, and is hidden again after the donation or a week after the date
 - **Server:** config, code and test folders are blocked from the browser
+
+Known limits: email addresses are not verified, and there is no password reset yet.
+
+Before putting it on a public server, use HTTPS, give MongoDB a username and password, and do not load the sample data, because its password is public.
 
 ## Credits
 

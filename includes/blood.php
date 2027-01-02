@@ -33,6 +33,9 @@ const PLACES = [
 const REST_DAYS = ['Male' => 90, 'Female' => 120];
 const MAX_UNITS = 10;
 
+// How long a shared phone number stays visible after the day the blood was needed
+const PHONE_DAYS = 7;
+
 // How far ahead a request can be planned
 const MAX_DAYS_AHEAD = 60;
 
@@ -78,4 +81,11 @@ function requestStatus(object $request): string
         return 'Expired';
     }
     return $request->status;
+}
+
+function sharesPhone(object $request): bool
+{
+    $neededBy = $request->neededBy ?? null;
+    return $request->status === 'Accepted'
+        && ($neededBy === null || $neededBy->toDateTime() >= daysAgo(PHONE_DAYS)->toDateTime());
 }

@@ -1,6 +1,8 @@
 <?php
 require __DIR__ . '/includes/init.php';
 
+const PENDING_ERROR = 'You already have a pending request with this donor.';
+
 $donorIdText = inputText(isPost() ? $_POST : $_GET, 'donor');
 $group = inputBloodGroup(isPost() ? $_POST : $_GET, 'group');
 
@@ -22,7 +24,9 @@ if ($donor === null) {
 } elseif (!$donor->available || isResting($donor)) {
     $problem = 'This donor is not available right now. Please choose another one.';
 } elseif (hasPendingRequest($myUserId, $donorId)) {
-    $problem = 'You already have a pending request with this donor.';
+    $problem = PENDING_ERROR;
+} elseif (countOpenRequests($myUserId) >= MAX_OPEN_REQUESTS) {
+    $problem = 'You already have ' . MAX_OPEN_REQUESTS . ' open requests. Wait for an answer or cancel one first.';
 }
 if ($problem !== null) {
     flash('error', $problem);
@@ -36,7 +40,7 @@ $urgency = 'Normal';
 $lastDay = today()->modify('+' . MAX_DAYS_AHEAD . ' days')->format('Y-m-d');
 
 if (isPost()) {
-    $hospital = preg_replace('/\s+/u', ' ', inputText($_POST, 'hospital'));
+    $hospital = inputLine($_POST, 'hospital');
     $units = inputText($_POST, 'units');
     $neededBy = inputText($_POST, 'neededBy');
     $neededDate = dateFromInput($neededBy);
@@ -66,8 +70,12 @@ if (isPost()) {
     }
 
     if ($errors === []) {
-        createRequest($myUserId, $donorId, $group, (int) $units, $hospital, $neededDate, $urgency, $note);
-        flash('success', 'Request sent. You will see the answer on this page.');
+        $requestId = createRequest($myUserId, $donorId, $group, (int) $units, $hospital, $neededDate, $urgency, $note);
+        if ($requestId !== null) {
+            flash('success', 'Request sent. You will see the answer on this page.');
+        } else {
+            flash('error', PENDING_ERROR);
+        }
         redirect('dashboard.php#sent');
     }
 }

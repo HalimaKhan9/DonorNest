@@ -12,21 +12,20 @@ if (isPost()) {
     checkCsrf();
 
     $email = strtolower(inputText($_POST, 'email'));
-    $password = inputPassword('password');
+    $network = visitorNetwork();
 
-    if (tooManyLogins($email)) {
-        $errors['login'] = 'Too many failed attempts. Please wait ' . LOGIN_WAIT_MINUTES . ' minutes and try again.';
+    if (tooManyLogins($email, $network)) {
+        $errors['login'] = WAIT_ERROR;
     } else {
-        $user = $email !== '' ? findUserByEmail($email) : null;
+        $user = findUserByEmail($email);
 
-        if ($user !== null && password_verify($password, $user->passwordHash)) {
-            clearFailedLogins($email);
-            logInUser($user->_id, $user->name);
+        if (passwordMatches(inputPassword('password'), $user)) {
+            clearLogins($email, $network);
+            logInUser($user->_id, $user->name, $user->sessionVersion ?? 0);
             flash('success', 'Welcome back, ' . $user->name . '.');
             goToReturnPage();
         }
 
-        addFailedLogin($email);
         // Does not say which of the two was wrong
         $errors['login'] = 'The email and password do not match. Check both and try again.';
     }

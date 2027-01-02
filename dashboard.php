@@ -9,44 +9,38 @@ if (isPost()) {
     $action = inputText($_POST, 'action');
     $requestId = toObjectId(inputText($_POST, 'request'));
 
+    $donorId = $myDonor?->_id;
+
     if ($action === 'availability' && $myDonor !== null) {
         $available = inputText($_POST, 'available') === '1';
         updateAvailability($myUserId, $available);
         flash('success', $available ? 'You are switched on for requests.' : 'You are switched off. New people will not find you.');
 
     } elseif ($action === 'cancel' && $requestId !== null) {
-        if (cancelRequest($requestId, $myUserId)) {
-            flash('success', 'Your request is removed.');
-        } else {
-            flash('error', 'This request can no longer be cancelled.');
-        }
+        cancelRequest($requestId, $myUserId)
+            ? flash('success', 'Your request is removed.')
+            : flash('error', 'This request can no longer be cancelled.');
 
-    } elseif (in_array($action, ['accept', 'complete'], true) && $myDonor !== null && isResting($myDonor)) {
+    } elseif ($requestId === null || $myDonor === null) {
+        flash('error', 'That did not work. Please try again.');
+
+    } elseif ($action === 'reject') {
+        answerRequest($requestId, $donorId, 'Rejected')
+            ? flash('success', 'You rejected the request.')
+            : flash('error', 'This request can no longer be answered.');
+
+    } elseif (isResting($myDonor)) {
         flash('error', 'You donated in the last ' . restDays($myDonor) . ' days. You can donate again on ' . restEndsOn($myDonor) . '.');
 
-    } elseif ($action === 'accept' && $requestId !== null && $myDonor !== null) {
-        if (answerRequest($requestId, $myDonor->_id, 'Accepted')) {
-            flash('celebrate', 'Thank you. They can now see your phone number.');
-        } else {
-            flash('error', 'This request can no longer be answered.');
-        }
+    } elseif ($action === 'accept') {
+        answerRequest($requestId, $donorId, 'Accepted')
+            ? flash('celebrate', 'Thank you. They can now see your phone number.')
+            : flash('error', 'This request can no longer be answered.');
 
-    } elseif ($action === 'reject' && $requestId !== null && $myDonor !== null) {
-        if (answerRequest($requestId, $myDonor->_id, 'Rejected')) {
-            flash('success', 'You rejected the request.');
-        } else {
-            flash('error', 'This request can no longer be answered.');
-        }
-
-    } elseif ($action === 'complete' && $requestId !== null && $myDonor !== null) {
-        if (completeRequest($requestId, $myDonor->_id)) {
-            flash('success', 'Thank you for donating. You are resting for the next ' . restDays($myDonor) . ' days.');
-        } else {
-            flash('error', 'Only an accepted request can be completed.');
-        }
-
-    } else {
-        flash('error', 'That did not work. Please try again.');
+    } elseif ($action === 'complete') {
+        completeRequest($requestId, $donorId)
+            ? flash('success', 'Thank you for donating. You are resting for the next ' . restDays($myDonor) . ' days.')
+            : flash('error', 'Only an accepted request can be completed.');
     }
 
     redirect('dashboard.php');
@@ -69,7 +63,7 @@ $names = findUserNames(array_merge(
     array_values(array_map(fn($donor) => $donor->userId, $sentDonors)),
     array_map(fn($request) => $request->requesterId, $received)
 ));
-$phones = findSharedPhones($myUserId);
+$phones = array_filter($sent, sharesPhone(...)) !== [] ? findSharedPhones($myUserId) : [];
 $waiting = count(array_filter($received, fn($request) => requestStatus($request) === 'Pending'));
 
 $cardClass = fn(object $request): string =>
@@ -132,7 +126,7 @@ require __DIR__ . '/includes/header.php';
                             <?php requestButton($request, 'reject', 'Reject', true, 'Reject this request? You cannot change your answer later.'); ?>
                         </div>
                     <?php elseif ($request->status === 'Accepted'): ?>
-                        <p class="request-note">They can see your phone number and will call you.</p>
+                        <p class="request-note"><?= sharesPhone($request) ? 'They can see your phone number and will call you.' : 'The date has passed, so your phone number is hidden again.' ?></p>
                         <?php if (!isResting($myDonor)): ?>
                             <?php requestButton($request, 'complete', 'I donated', false, 'Did you give blood for this request? You will be hidden from the search for ' . restDays($myDonor) . ' days.'); ?>
                         <?php endif; ?>
@@ -155,7 +149,7 @@ require __DIR__ . '/includes/header.php';
                     ? 'Donor no longer available'
                     : shortName($names[(string) $donor->userId] ?? 'Donor') . ', ' . $donor->bloodGroup;
                 $status = requestStatus($request);
-                $phone = $status === 'Accepted' && $donor !== null ? ($phones[(string) $donor->userId] ?? null) : null;
+                $phone = sharesPhone($request) && $donor !== null ? ($phones[(string) $donor->userId] ?? null) : null;
                 ?>
                 <article class="<?= $cardClass($request) ?>">
                     <?php requestSummary($request, $title, $donor === null); ?>
@@ -165,6 +159,8 @@ require __DIR__ . '/includes/header.php';
                         <?php requestButton($request, 'cancel', 'Cancel request', true, 'Cancel this request? It will be deleted.'); ?>
                     <?php elseif ($status === 'Expired'): ?>
                         <?php requestButton($request, 'cancel', 'Remove', true, 'Remove this expired request?'); ?>
+                    <?php elseif ($status === 'Accepted'): ?>
+                        <p class="request-note">The date has passed, so the phone number is hidden again.</p>
                     <?php elseif ($status === 'Completed'): ?>
                         <p class="request-note">This donor gave blood on <?= showDate($request->completedAt) ?>.</p>
                     <?php elseif ($status === 'Rejected'): ?>

@@ -8,10 +8,16 @@ use MongoDB\BSON\UTCDateTime;
 use MongoDB\Client;
 use MongoDB\Collection;
 use MongoDB\Driver\Exception\BulkWriteException;
+use MongoDB\Operation\FindOneAndUpdate;
 
 const SEARCH_LIMIT = 48;
-const MAX_LOGIN_ATTEMPTS = 5;
-const LOGIN_WAIT_MINUTES = 15;
+const MAX_OPEN_REQUESTS = 10;
+
+const ATTEMPT_MINUTES = 15;
+const WAIT_ERROR = 'Too many attempts. Please wait ' . ATTEMPT_MINUTES . ' minutes and try again.';
+const MAX_PASSWORD_ATTEMPTS = 5;
+const MAX_LOGINS_PER_NETWORK = 30;
+const MAX_ACCOUNTS_PER_NETWORK = 20;
 
 function collection(string $name): Collection
 {
@@ -31,33 +37,48 @@ function createIndexes(): void
 {
     collection('users')->createIndex(['email' => 1], ['unique' => true]);
     collection('donors')->createIndex(['userId' => 1], ['unique' => true]);
-    collection('donors')->createIndex(['bloodGroup' => 1, 'city' => 1, 'area' => 1]);
+    // These match the sort order of the search, so it can stop after the first page of results
+    collection('donors')->createIndex(['createdAt' => -1, '_id' => 1]);
+    collection('donors')->createIndex(['bloodGroup' => 1, 'createdAt' => -1, '_id' => 1]);
+    collection('donors')->createIndex(['city' => 1, 'bloodGroup' => 1, 'createdAt' => -1, '_id' => 1]);
     collection('requests')->createIndex(['requesterId' => 1, 'createdAt' => -1]);
     collection('requests')->createIndex(['donorId' => 1, 'createdAt' => -1]);
     collection('requests')->createIndex(['status' => 1]);
-    collection('loginAttempts')->createIndex(['key' => 1]);
+    // One pending request per donor, even if the form is sent twice at the same moment
+    collection('requests')->createIndex(
+        ['requesterId' => 1, 'donorId' => 1],
+        ['unique' => true, 'partialFilterExpression' => ['status' => 'Pending']]
+    );
     // MongoDB deletes old attempts by itself
-    collection('loginAttempts')->createIndex(['createdAt' => 1], ['expireAfterSeconds' => LOGIN_WAIT_MINUTES * 60]);
+    collection('attempts')->createIndex(['expiresAt' => 1], ['expireAfterSeconds' => 0]);
 }
 
-// True when an insert was refused by a unique index.
-function isDuplicateKey(BulkWriteException $error): bool
+// Returns null when a unique index refuses the document because it already exists.
+function insertUnique(string $collection, array $document): ?ObjectId
 {
-    return $error->getCode() === 11000;
+    try {
+        return collection($collection)->insertOne($document)->getInsertedId();
+    } catch (BulkWriteException $error) {
+        if ($error->getCode() === 11000) {
+            return null;
+        }
+        throw $error;
+    }
 }
 
 
 // Users
 
-function createUser(string $name, string $email, string $passwordHash, string $phone): ObjectId
+// Returns null if the email already has an account.
+function createUser(string $name, string $email, string $passwordHash, string $phone): ?ObjectId
 {
-    return collection('users')->insertOne([
+    return insertUnique('users', [
         'name'         => $name,
         'email'        => $email,
         'passwordHash' => $passwordHash,
         'phone'        => $phone,
         'createdAt'    => new UTCDateTime(),
-    ])->getInsertedId();
+    ]);
 }
 
 function findUserByEmail(string $email): ?object
@@ -67,7 +88,7 @@ function findUserByEmail(string $email): ?object
 
 function findUserById(ObjectId $userId): ?object
 {
-    return collection('users')->findOne(['_id' => $userId], ['projection' => ['name' => 1]]);
+    return collection('users')->findOne(['_id' => $userId], ['projection' => ['name' => 1, 'sessionVersion' => 1]]);
 }
 
 function findAccount(ObjectId $userId): ?object
@@ -80,9 +101,14 @@ function updateUser(ObjectId $userId, string $name, string $phone): void
     collection('users')->updateOne(['_id' => $userId], ['$set' => ['name' => $name, 'phone' => $phone]]);
 }
 
-function updatePassword(ObjectId $userId, string $passwordHash): void
+// Also ends the sessions on other devices, see currentUserId(). Returns the new session version.
+function updatePassword(ObjectId $userId, string $passwordHash): int
 {
-    collection('users')->updateOne(['_id' => $userId], ['$set' => ['passwordHash' => $passwordHash]]);
+    return collection('users')->findOneAndUpdate(
+        ['_id' => $userId],
+        ['$set' => ['passwordHash' => $passwordHash], '$inc' => ['sessionVersion' => 1]],
+        ['returnDocument' => FindOneAndUpdate::RETURN_DOCUMENT_AFTER]
+    )->sessionVersion;
 }
 
 // Returns names keyed by user id.
@@ -100,13 +126,18 @@ function findUserNames(array $userIds): array
     return $names;
 }
 
-// Phone numbers keyed by user id, limited to donors who accepted a request from this person.
+// Phone numbers keyed by user id, limited to donors who accepted a request from this person
+// and hidden again a few days after the blood was needed.
 // This is the only query that reads someone else's phone number.
 function findSharedPhones(ObjectId $requesterId): array
 {
     $donorIds = collection('requests')->distinct('donorId', [
         'requesterId' => $requesterId,
         'status'      => 'Accepted',
+        '$or'         => [
+            ['neededBy' => null],
+            ['neededBy' => ['$gte' => daysAgo(PHONE_DAYS)]],
+        ],
     ]);
     $userIds = collection('donors')->distinct('userId', ['_id' => ['$in' => $donorIds]]);
     $users = collection('users')->find(
@@ -124,9 +155,10 @@ function findSharedPhones(ObjectId $requesterId): array
 
 // Donors
 
-function createDonor(ObjectId $userId, string $bloodGroup, string $gender, string $city, string $area, ?UTCDateTime $lastDonation, bool $available = true): ObjectId
+// Returns null if this user already has a donor profile.
+function createDonor(ObjectId $userId, string $bloodGroup, string $gender, string $city, string $area, ?UTCDateTime $lastDonation, bool $available = true): ?ObjectId
 {
-    return collection('donors')->insertOne([
+    return insertUnique('donors', [
         'userId'       => $userId,
         'bloodGroup'   => $bloodGroup,
         'gender'       => $gender,
@@ -135,7 +167,7 @@ function createDonor(ObjectId $userId, string $bloodGroup, string $gender, strin
         'lastDonation' => $lastDonation,
         'available'    => $available,
         'createdAt'    => new UTCDateTime(),
-    ])->getInsertedId();
+    ]);
 }
 
 function findDonorById(ObjectId $donorId): ?object
@@ -171,10 +203,13 @@ function availableDonorFilter(): array
     ];
 }
 
+// An empty $bloodGroups means any group, and an empty city or area means everywhere.
 function searchFilter(array $bloodGroups, string $city, string $area): array
 {
     $filter = availableDonorFilter();
-    $filter['bloodGroup'] = ['$in' => $bloodGroups];
+    if ($bloodGroups !== []) {
+        $filter['bloodGroup'] = ['$in' => $bloodGroups];
+    }
     if ($city !== '') {
         $filter['city'] = $city;
     }
@@ -189,12 +224,24 @@ function searchFilter(array $bloodGroups, string $city, string $area): array
 // and O- donors are left for people who can only take O-.
 function searchDonors(array $bloodGroups, string $city = '', string $area = ''): array
 {
-    return collection('donors')->aggregate([
-        ['$match' => searchFilter($bloodGroups, $city, $area)],
-        ['$addFields' => ['rank' => ['$indexOfArray' => [$bloodGroups, '$bloodGroup']]]],
-        ['$sort' => ['rank' => 1, 'createdAt' => -1, '_id' => 1]],
-        ['$limit' => SEARCH_LIMIT],
-    ])->toArray();
+    $newestFirst = fn(array $groups, int $limit): array => collection('donors')->find(
+        searchFilter($groups, $city, $area),
+        ['sort' => ['createdAt' => -1, '_id' => 1], 'limit' => $limit]
+    )->toArray();
+
+    if ($bloodGroups === []) {
+        return $newestFirst([], SEARCH_LIMIT);
+    }
+
+    // One indexed query per group is much faster than sorting all matching donors at once
+    $donors = [];
+    foreach ($bloodGroups as $group) {
+        if (count($donors) === SEARCH_LIMIT) {
+            break;
+        }
+        array_push($donors, ...$newestFirst([$group], SEARCH_LIMIT - count($donors)));
+    }
+    return $donors;
 }
 
 function countSearchResults(array $bloodGroups, string $city = '', string $area = ''): int
@@ -219,7 +266,7 @@ function countAvailableByGroup(): array
 
 function countAllDonors(): int
 {
-    return collection('donors')->countDocuments();
+    return collection('donors')->estimatedDocumentCount();
 }
 
 function updateDonor(ObjectId $userId, string $bloodGroup, string $gender, string $city, string $area, ?UTCDateTime $lastDonation): void
@@ -262,6 +309,8 @@ function openRequestFilter(): array
     ];
 }
 
+// Returns null if this person already has a pending request with the donor.
+// An expired one is replaced, because it can no longer be answered.
 function createRequest(
     ObjectId $requesterId,
     ObjectId $donorId,
@@ -271,8 +320,15 @@ function createRequest(
     UTCDateTime $neededBy,
     string $urgency,
     string $note = ''
-): ObjectId {
-    return collection('requests')->insertOne([
+): ?ObjectId {
+    collection('requests')->deleteOne([
+        'requesterId' => $requesterId,
+        'donorId'     => $donorId,
+        'status'      => 'Pending',
+        'neededBy'    => ['$lt' => new UTCDateTime(today())],
+    ]);
+
+    return insertUnique('requests', [
         'requesterId' => $requesterId,
         'donorId'     => $donorId,
         'bloodGroup'  => $bloodGroup,
@@ -283,7 +339,7 @@ function createRequest(
         'note'        => $note,
         'status'      => 'Pending',
         'createdAt'   => new UTCDateTime(),
-    ])->getInsertedId();
+    ]);
 }
 
 function findSentRequests(ObjectId $requesterId): array
@@ -308,6 +364,18 @@ function hasPendingRequest(ObjectId $requesterId, ObjectId $donorId): bool
         'requesterId' => $requesterId,
         'donorId'     => $donorId,
     ] + openRequestFilter()) !== null;
+}
+
+function countOpenRequests(ObjectId $requesterId): int
+{
+    return collection('requests')->countDocuments(['requesterId' => $requesterId] + openRequestFilter());
+}
+
+// Ids of the donors who still have to answer this person.
+function findPendingDonorIds(ObjectId $requesterId): array
+{
+    $ids = collection('requests')->distinct('donorId', ['requesterId' => $requesterId] + openRequestFilter());
+    return array_map(strval(...), $ids);
 }
 
 function countAcceptedRequests(): int
@@ -351,30 +419,54 @@ function cancelRequest(ObjectId $requestId, ObjectId $requesterId): bool
 }
 
 
-// Failed logins. The key is email and IP address together, so a stranger
-// guessing passwords cannot lock the real owner out.
+// Attempts at things that can be guessed or flooded. Each one is counted before it is
+// checked, so sending many at the same moment does not get around the limit.
 
-function loginKey(string $email): string
+function attemptId(string $action, string $who): string
 {
-    return hash('sha256', $email . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+    return hash('sha256', $action . '|' . $who);
 }
 
-function tooManyLogins(string $email): bool
+function tooManyAttempts(string $action, string $who, int $limit): bool
 {
-    // The cleanup in MongoDB runs about once a minute, so the time is checked here too
-    $since = new UTCDateTime((time() - LOGIN_WAIT_MINUTES * 60) * 1000);
-    return collection('loginAttempts')->countDocuments([
-        'key'       => loginKey($email),
-        'createdAt' => ['$gte' => $since],
-    ]) >= MAX_LOGIN_ATTEMPTS;
+    $id = attemptId($action, $who);
+    $now = new UTCDateTime();
+
+    // The cleanup in MongoDB runs about once a minute, so an old counter can still be here
+    collection('attempts')->deleteOne(['_id' => $id, 'expiresAt' => ['$lte' => $now]]);
+
+    $attempt = collection('attempts')->findOneAndUpdate(
+        ['_id' => $id],
+        [
+            '$inc'         => ['count' => 1],
+            '$setOnInsert' => ['expiresAt' => new UTCDateTime((time() + ATTEMPT_MINUTES * 60) * 1000)],
+        ],
+        ['upsert' => true, 'returnDocument' => FindOneAndUpdate::RETURN_DOCUMENT_AFTER]
+    );
+    return $attempt->count > $limit;
 }
 
-function addFailedLogin(string $email): void
+function clearAttempts(string $action, string $who): void
 {
-    collection('loginAttempts')->insertOne(['key' => loginKey($email), 'createdAt' => new UTCDateTime()]);
+    collection('attempts')->deleteOne(['_id' => attemptId($action, $who)]);
 }
 
-function clearFailedLogins(string $email): void
+// Takes back one attempt, so people who share a network are not blocked by each other's logins.
+function forgiveAttempt(string $action, string $who): void
 {
-    collection('loginAttempts')->deleteMany(['key' => loginKey($email)]);
+    collection('attempts')->updateOne(['_id' => attemptId($action, $who)], ['$inc' => ['count' => -1]]);
+}
+
+// The email is counted together with the network, so a stranger guessing
+// passwords cannot lock the real owner out.
+function tooManyLogins(string $email, string $network): bool
+{
+    return tooManyAttempts('login', $email . '|' . $network, MAX_PASSWORD_ATTEMPTS)
+        || tooManyAttempts('login-network', $network, MAX_LOGINS_PER_NETWORK);
+}
+
+function clearLogins(string $email, string $network): void
+{
+    clearAttempts('login', $email . '|' . $network);
+    forgiveAttempt('login-network', $network);
 }
